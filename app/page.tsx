@@ -40,13 +40,13 @@ function quickReply(input: string) {
       q,
     )
   )
-    return "Hi! I’m ready to help. How are you? You can ask what I do or try a question about your PDFs.";
+    return "Hi! I’m ready to help. How are you? You can ask what I do or try a question about your files.";
   if (
     /^(who are you|what (?:are you|do you do|can you do|is (?:the )?use+ of you|is your (?:use|purpose))|how (?:can|do) i use (?:you|this|datahub)|how (?:does this|do you) work|help)$/.test(
       q,
     )
   )
-    return "I help you find and compare information across PDFs. Attach up to three PDFs with the paperclip, and ask a question. Click a source to open the exact page. You can also ask everyday questions right here.";
+    return "I help you find and compare information across files. Attach up to three PDF or CSV files with the paperclip, and ask a question. Click a source to open the exact page or row. You can also ask everyday questions right here.";
   return "";
 }
 import { pack, unpack } from "./snapshot";
@@ -103,6 +103,7 @@ function Viewer({
     [error, msg] = useState("");
   useEffect(() => {
     let active = true;
+    if (doc.csv) return;
     openPDF(doc.url)
       .then(async (pdf) => {
         try {
@@ -143,7 +144,9 @@ function Viewer({
           <button disabled={!page} onClick={() => set(page - 1)}>
             <ChevronLeft />
           </button>
-          Page {page + 1} of {doc.pages.length}
+          {doc.csv
+            ? "Row " + (page + 2) + " of " + (doc.pages.length + 1)
+            : "Page " + (page + 1) + " of " + doc.pages.length}
           <button
             disabled={page === doc.pages.length - 1}
             onClick={() => set(page + 1)}
@@ -152,7 +155,42 @@ function Viewer({
           </button>
         </div>
         {error}
-        <canvas ref={ref} />
+        {doc.csv ? (
+          <>
+            <p>Row 1 contains column names.</p>
+            <div className="gridScroll">
+              <table className="csvGrid">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    {doc.csv.headers.map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {doc.csv.rows
+                    .slice(Math.max(0, page - 4), page + 6)
+                    .map((cells, k) => {
+                      const n = Math.max(0, page - 4) + k;
+                      return (
+                        <tr key={n} aria-current={n === page}>
+                          <th scope="row">
+                            <button onClick={() => set(n)}>{n + 2}</button>
+                          </th>
+                          {cells.map((v, i) => (
+                            <td key={i}>{v}</td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <canvas ref={ref} />
+        )}
       </section>
     </div>
   );
@@ -241,7 +279,9 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       () => bottom.current?.scrollIntoView({ behavior: "smooth" }),
       80,
     );
-    const context = parts.some((x) => /\b(pdfs?|documents?|files?)\b/i.test(x));
+    const context = parts.some((x) =>
+      /\b(pdfs?|csvs?|rows? \d+|documents?|files?)\b/i.test(x),
+    );
     try {
       await Promise.all(
         parts.map(async (part, i) => {
@@ -274,11 +314,11 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         clean,
       );
     const explicit =
-      /\b(?:pdfs?|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
+      /\b(?:pdfs?|csvs?|rows? \d+|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
         clean,
       );
     const overview =
-      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
+      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|csvs?|rows? \d+|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
         clean,
       );
     const social =
@@ -304,6 +344,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             );
 
     if (
+      !/\brow\s*#?\s*\d+/i.test(clean) &&
       semantic &&
       index &&
       cloud &&
@@ -329,7 +370,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       return {
         q,
         hits: [],
-        answer: "Attach a PDF or select a source first.",
+        answer: "Attach a file or select a source first.",
         chat: true,
         local: true,
       };
@@ -367,7 +408,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
           passages: turn.hits.map((h) => h.text),
           sources: turn.hits.map((h) => ({
             file: active.indexOf(h.doc) + 1,
-            page: h.index + 1,
+            page: h.index + (h.doc.csv ? 2 : 1),
+            csv: !!h.doc.csv,
           })),
           compare: overview && /compare/i.test(clean) && active.length > 1,
         }),
@@ -391,11 +433,11 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     if (!files.length || busy) return;
     const existing = docs.filter((d) => d.url.startsWith("blob:"));
     if (files.length + existing.length > 3) {
-      N("Guest limit is 3 uploads. Remove a PDF to make room.");
+      N("Guest limit is 3 uploads. Remove a file to make room.");
       return;
     }
     U(true);
-    N("Reading PDFs…");
+    N("Reading files…");
     const added: Doc[] = [];
     const errors: string[] = [];
     for (const f of files) {
@@ -424,7 +466,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     if (
       !confirm(
         {
-          save: "Save PDFs, chats and bookmarks to Supabase? This replaces your previous cloud copy.",
+          save: "Save files, chats and bookmarks to Supabase? This replaces your previous cloud copy.",
           load: "Replace this tab’s work with your cloud copy?",
           delete: "Delete your cloud copy? This tab stays open.",
         }[operation],
@@ -443,7 +485,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             }
           : null;
       if (payload && new Blob([JSON.stringify(payload)]).size > 14500000) {
-        N("Cloud copy too large. Try smaller PDFs or fewer chats.");
+        N("Cloud copy too large. Try smaller files or fewer chats.");
         return;
       }
       const { data, error } = await services.client.rpc("datahub_workspace", {
@@ -546,7 +588,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
           onClick={() => file.current?.click()}
         >
           <Upload />
-          Upload PDFs
+          Upload PDF or CSV
         </button>
       </div>
       <div className="files">
@@ -559,7 +601,9 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
               </span>
               <strong>{d.name}</strong>
             </button>
-            <span>{d.pages.length} pages</span>
+            <span>
+              {d.pages.length} {d.csv ? "rows" : "pages"}
+            </span>
             <button
               disabled={busy}
               title="Remove document and linked chats"
@@ -573,7 +617,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       <p className="note">
         {docs.some((d) => d.url.startsWith("blob:"))
           ? "Refresh to clear files and chats"
-          : "Sample documents · Upload your own PDFs to replace them"}
+          : "Sample documents · Upload your own files to replace them"}
       </p>
     </section>
   );
@@ -590,7 +634,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         hidden
         multiple
         type="file"
-        accept=".pdf"
+        accept=".pdf,.csv,text/csv"
         ref={file}
         onChange={(e) => {
           upload(Array.from(e.target.files || []));
@@ -671,8 +715,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                   <h3>Private workspace</h3>
                   <p>
                     One cloud copy for 7 days from your last save. Allow about
-                    10 MB total for PDFs and chats. Changes stay local until you
-                    save again.
+                    10 MB total for files and chats. Changes stay local until
+                    you save again.
                   </p>
                   <div className="cloudActions">
                     {(["save", "load", "delete"] as const).map((op) => (
@@ -714,7 +758,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                   <Logo />
                   <h1>Ask DataHub</h1>
                   <p>
-                    Say hello, ask a question, or compare your PDFs. I’ll find
+                    Say hello, ask a question, or compare your files. I’ll find
                     relevant pages automatically.
                   </p>
                 </div>
@@ -786,7 +830,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                         <details open={!t.answer}>
                           <summary>
                             Sources · {new Set(t.hits.map((h) => h.doc)).size}{" "}
-                            PDF
+                            file
                             {new Set(t.hits.map((h) => h.doc)).size === 1
                               ? ""
                               : "s"}{" "}
@@ -802,7 +846,10 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                                   V({ doc: h.doc, start: h.index })
                                 }
                               >
-                                [{k + 1}] {h.doc.name} · p. {h.index + 1}
+                                [{k + 1}] {h.doc.name} ·{" "}
+                                {h.doc.csv
+                                  ? "row " + (h.index + 2)
+                                  : "p. " + (h.index + 1)}
                               </button>
                             </p>
                           ))}
@@ -833,7 +880,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                     <textarea
                       maxLength={800}
                       aria-label="Question"
-                      placeholder="Ask anything or explore your PDFs…"
+                      placeholder="Ask anything or explore your files…"
                       value={text}
                       onChange={(e) => T(e.target.value)}
                       onKeyDown={(e) => {
@@ -845,7 +892,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                     />
                     <div className="row">
                       <button
-                        title="Attach PDFs"
+                        title="Attach PDF or CSV"
                         disabled={busy}
                         onClick={() => file.current?.click()}
                       >
@@ -882,7 +929,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                             {d.name}
                           </div>
                         ))}
-                        {!docs.length && "Upload a PDF to begin."}
+                        {!docs.length && "Upload a file to begin."}
                       </section>
                     )}
                   </div>
@@ -898,8 +945,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                             setSemantic(false);
                           }}
                         />{" "}
-                        Use Cloudflare AI · Sends your question and matching PDF
-                        excerpts or up to 3 recent general exchanges.
+                        Use Cloudflare AI · Sends your question and matching
+                        file excerpts or up to 3 recent general exchanges.
                       </label>
                     </div>
                   )}
@@ -925,7 +972,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                           : !cloud
                             ? "Enable Cloudflare AI first."
                             : !docs.length
-                              ? "Upload a PDF first."
+                              ? "Upload a file first."
                               : semantic
                                 ? index
                                   ? index.parts.length +
@@ -933,8 +980,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                                     (index.stored ? "Saved" : "This tab")
                                   : "Preparing…"
                                 : index
-                                  ? "Reuse indexed PDFs without uploading them again."
-                                  : "Sends text from all loaded PDFs to Cloudflare. Only selected sources are used for answers."}
+                                  ? "Reuse indexed files without uploading them again."
+                                  : "Sends text from all loaded files to Cloudflare. Only selected sources are used for answers."}
                       </label>
                     </div>
                   )}

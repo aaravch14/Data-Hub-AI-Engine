@@ -554,3 +554,34 @@ article > section > p {
   flex-wrap: wrap;
   margin: 12px auto;
 }
+.gridScroll {
+  overflow: auto;
+  border: 1px solid var(--sub);
+  border-radius: 12px;
+}
+.csvGrid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+.csvGrid td,
+.csvGrid th {
+  padding: 10px;
+  min-width: 92px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-bottom: 1px solid var(--hover);
+}
+.csvGrid th:first-child {
+  min-width: 44px;
+}
+.csvGrid thead,
+.csvGrid [aria-current="true"] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.csvGrid [aria-current="true"] {
+  box-shadow: inset 4px 0 var(--accent);
+  font-weight: bold;
+}

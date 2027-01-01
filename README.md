@@ -2,7 +2,7 @@
 
 Local prototype. Use Node 24, run `npm ci` and `npm run dev`, then open http://localhost:3000. For production checks run `npm run build`, then `npm start -- -p 3100` and run `npm test` in another terminal with Chromium installed at /usr/bin/chromium.
 
-Try “How do neural networks learn?” and click a page reference. Uploading PDFs replaces the examples. Up to three PDFs, each up to 10 MB and 100 pages. Use selectable text. Refresh clears local files and session history.
+Try “How do neural networks learn?” and click a page reference. Uploading files replaces the examples. Up to three files, with PDFs, each up to 10 MB and 100 pages. Use selectable text. Refresh clears local files and session history.
 
 - app/page.tsx contains the interactive workspace and PDF canvas.
 - app/engine.ts reads text and ranks matching excerpts. The shortcuts show selected passages from each file.
@@ -29,3 +29,7 @@ After setup.sql, run supabase/vectors.sql in Supabase SQL Editor. Sign in, enabl
 ### Multi-document retrieval
 
 Keyword ranking gives extra weight to exact numbers. Semantic search merges the keyword and vector rankings with reciprocal rank fusion, taking the highest ranked passage from each matching file before filling remaining slots with distinct pages. The Compare documents shortcut checks that citations cover each represented PDF. This checks citation coverage only. Run node test-rag.cjs and node test-services.cjs for ranking and citation tests.
+
+### CSV files
+
+Upload UTF-8 comma-separated files with a unique header per column. Each CSV supports up to 1 MB, 2,000 data records, 50 columns and 800 characters per formatted row including labels. Quoted commas and embedded line breaks are supported. Row numbers count records beginning with header row 1, ignoring blank lines. Click a row citation to inspect its values. Search and answers use matching samples and cannot guarantee whole-file calculations. The semantic index still has a combined 96-passage limit. Run node test-csv.cjs to check parsing and row lookup.

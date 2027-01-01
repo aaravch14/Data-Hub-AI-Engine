@@ -51,7 +51,11 @@ export async function unpack(s: Awaited<ReturnType<typeof pack>>) {
       } else {
         const bytes = Uint8Array.from(atob(f.pdf), (c) => c.charCodeAt(0));
         docs.push(
-          await extract(new File([bytes], f.name, { type: "application/pdf" })),
+          await extract(
+            new File([bytes], f.name, {
+              type: /\.csv$/i.test(f.name) ? "text/csv" : "application/pdf",
+            }),
+          ),
         );
       }
     }

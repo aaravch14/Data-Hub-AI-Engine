@@ -10,7 +10,7 @@ export type Index = {
 export function passages(docs: Doc[]) {
   return docs.flatMap((doc) =>
     doc.pages.flatMap((page, index) =>
-      (page.match(/.{1,420}(?:\s|$)|.{1,420}/gu) || [])
+      (doc.csv ? [page] : page.match(/.{1,420}(?:\s|$)|.{1,420}/gu) || [])
         .filter((text) => text.trim())
         .map((text) => ({ doc, index, text, score: 0 })),
     ),
@@ -44,7 +44,7 @@ export async function buildIndex(
 ): Promise<Index> {
   const parts = passages(docs);
   if (!parts.length || parts.length > 96)
-    throw Error("Choose smaller PDFs (up to 96 passages combined).");
+    throw Error("Choose smaller files (up to 96 passages combined).");
   const embeddings: number[][] = [];
   for (let i = 0; i < parts.length; i += 24)
     embeddings.push(

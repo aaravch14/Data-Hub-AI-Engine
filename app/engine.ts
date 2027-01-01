@@ -1,12 +1,66 @@
-export type Doc = { name: string; url: string; pages: string[] };
+import { parse } from "csv-parse/browser/esm/sync";
+export type Doc = {
+  csv?: { headers: string[]; rows: string[][] };
+  name: string;
+  url: string;
+  pages: string[];
+};
 export async function openPDF(url: string) {
   const pdf = await import("pdfjs-dist");
   pdf.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   return pdf.getDocument({ url }).promise;
 }
 export async function extract(file: File) {
+  if (/\.csv$/i.test(file.name)) {
+    if (file.size > 1000000) throw Error("Choose a UTF-8 CSV up to 1 MB.");
+    let records: string[][];
+    try {
+      const raw = new TextDecoder("utf-8", { fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
+      if (raw.includes("\0")) throw Error();
+      records = parse(raw, {
+        bom: true,
+        skip_empty_lines: true,
+        max_record_size: 8192,
+        to: 2002,
+      });
+    } catch {
+      throw Error(
+        "Check CSV quoting, UTF-8 encoding and the number of columns in each row.",
+      );
+    }
+    const [head, ...rows] = records;
+    if (!head || !rows.length)
+      throw Error("Include a header and at least one data row.");
+    const headers = head.map((h) => h.trim());
+    if (headers.length > 50 || rows.length > 2000)
+      throw Error("Use up to 50 columns and 2,000 data rows.");
+    if (
+      headers.some((h) => !h) ||
+      new Set(headers.map((h) => h.toLowerCase())).size !== headers.length
+    )
+      throw Error("Give each column a unique, nonempty name.");
+    const pages = rows.map((row, i) => {
+      const line = row
+        .map((v, j) => headers[j] + ": " + v)
+        .join(" | ")
+        .replace(/\s+/g, " ");
+      if (line.length > 800)
+        throw Error(
+          "Row " + (i + 2) + " exceeds 800 characters including column names.",
+        );
+      return line;
+    });
+    return {
+      name: file.name,
+      url: URL.createObjectURL(file),
+      pages,
+      csv: { headers, rows },
+    };
+  }
   if (file.size > 10000000 || !/\.pdf$/i.test(file.name))
-    throw Error("Choose a PDF up to 10 MB.");
+    throw Error("Choose a PDF up to 10 MB or a CSV up to 1 MB.");
   const url = URL.createObjectURL(file);
   try {
     const pdf = await openPDF(url);
@@ -41,7 +95,7 @@ function tokens(s: string) {
       .match(/[\p{L}\d]+/gu)
       ?.filter(
         (w) =>
-          !"how what is a the in on it an and do does are of for to my when should i about from explain which me tell these this with can you where why who both all compare pdf pdfs document documents files file according across between two"
+          !"how what is a the in on it an and do does are of for to my when should i about from explain which me tell these this with can you where why who both all compare pdf pdfs csv row rows document documents files file according across between two"
             .split(" ")
             .includes(w),
       )
@@ -52,14 +106,35 @@ export const actions = ["Summarize", "Compare documents", "Key takeaways"];
 export function search(q: string, docs: Doc[]) {
   const mode = actions.indexOf(q),
     words = new Set(tokens(q));
+  const rowNumber = q.match(/\brow\s*#?\s*(\d+)\b/i);
   const candidates = docs.flatMap((doc) => {
+    if (doc.csv && rowNumber) {
+      const index = Number(rowNumber[1]) - 2;
+      return doc.pages[index]
+        ? [{ doc, index, text: doc.pages[index], score: 100 }]
+        : [];
+    }
     const hits = doc.pages.flatMap((page, index) =>
-      (page.match(/.{1,420}(?:\s|$)|.{1,420}/gu) || []).map((text) => {
-        const match = new Set(tokens(text).filter((w) => words.has(w)));
-        // Prefer rare literal identifiers and dates when the user supplies them.
-        const exact = [...match].filter((w) => /\d/.test(w)).length;
-        return { doc, index, text, score: match.size + exact * 2 };
-      }),
+      (doc.csv ? [page] : page.match(/.{1,420}(?:\s|$)|.{1,420}/gu) || []).map(
+        (text) => {
+          const match = new Set(tokens(text).filter((w) => words.has(w)));
+          // Prefer rare literal identifiers and dates when the user supplies them.
+          const valueMatches = doc.csv
+            ? new Set(
+                tokens(doc.csv.rows[index].join(" ")).filter((w) =>
+                  words.has(w),
+                ),
+              ).size
+            : 0;
+          const exact = [...match].filter((w) => /\d/.test(w)).length;
+          return {
+            doc,
+            index,
+            text,
+            score: match.size + exact * 2 + valueMatches * 3,
+          };
+        },
+      ),
     );
     if (mode === 0 || mode === 1) {
       // Extract a representative passage using words repeated throughout this PDF.
