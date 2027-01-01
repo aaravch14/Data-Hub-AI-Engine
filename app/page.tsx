@@ -25,6 +25,7 @@ import {
   Settings2,
   House,
 } from "lucide-react";
+import { questions } from "./questions";
 import samples from "./samples.json";
 import { Doc, extract, openPDF, actions, search } from "./engine";
 import { Account, useServices } from "./account";
@@ -209,6 +210,53 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
   }
   async function ask(q: string) {
     if (busy || !q.trim()) return;
+    const parts = questions(q);
+    if (parts.length > 8) {
+      N("Please send up to eight questions at a time.");
+      return;
+    }
+    const pending: Turn[] = parts.map((part, i) => ({
+      q:
+        parts.length > 1 && !/^\d+[.)]\s/.test(part)
+          ? i + 1 + ". " + part
+          : part,
+      hits: [],
+      pending: true,
+    }));
+    U(true);
+    N("");
+    T("");
+    M(false);
+    H((h) =>
+      id < 0
+        ? [pending, ...h]
+        : h.map((chat, i) => (i === id ? [...chat, ...pending] : chat)),
+    );
+    I(id < 0 ? 0 : id);
+    setTimeout(
+      () => bottom.current?.scrollIntoView({ behavior: "smooth" }),
+      80,
+    );
+    const context = parts.some((x) => /\b(pdfs?|documents?|files?)\b/i.test(x));
+    try {
+      await Promise.all(
+        parts.map(async (part, i) => {
+          const placeholder = pending[i];
+          const result = await answerOne(
+            part.replace(/^\d+[.)]\s+/, ""),
+            context && parts.length > 1,
+          );
+          const finished = { ...result, q: placeholder.q };
+          const replace = (t: Turn) => (t === placeholder ? finished : t);
+          H((h) => h.map((chat) => chat.map(replace)));
+          F((items) => items.map(replace));
+        }),
+      );
+    } finally {
+      U(false);
+    }
+  }
+  async function answerOne(q: string, documentBatch: boolean): Promise<Turn> {
     const clean =
       q
         .trim()
@@ -250,7 +298,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                 : clean,
               active,
             );
-    let notice = "";
+
     if (
       index &&
       cloud &&
@@ -262,21 +310,24 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       !overview &&
       !follow
     ) {
-      U(true);
-      N("Searching by meaning…");
       try {
         hits = await rank(services.client, index, clean, active, hits);
       } catch {
-        notice = "Semantic search unavailable. Using keyword search.";
-      } finally {
-        U(false);
+        N("Semantic search unavailable. Using keyword search.");
       }
     }
+    if (documentBatch && !hits.length && !quick && !social && active.length)
+      hits = search(actions[0], active);
     const chat =
       !!quick || social || (!follow && !explicit && !overview && !hits.length);
     if (!chat && !active.length) {
-      N("Attach a PDF or select a source first.");
-      return;
+      return {
+        q,
+        hits: [],
+        answer: "Attach a PDF or select a source first.",
+        chat: true,
+        local: true,
+      };
     }
     const online = services.ai && cloud;
     const turn: Turn = {
@@ -295,9 +346,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       local: chat,
     };
     if (online && (chat || turn.hits.length)) {
-      turn.pending = true;
-      U(true);
-      fetch("/api/chat", {
+      return fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(22000),
@@ -323,25 +372,10 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             pending: false,
             fallback: !answer,
           };
-          const replace = (t: Turn) => (t === turn ? finished : t);
-          H((h) => h.map((chat) => chat.map(replace)));
-          F((items) => items.map(replace));
-          U(false);
+          return finished;
         });
     }
-    H(
-      id < 0
-        ? [[turn], ...history]
-        : history.map((h, i) => (i === id ? [...h, turn] : h)),
-    );
-    I(id < 0 ? 0 : id);
-    T("");
-    M(false);
-    N(notice);
-    setTimeout(
-      () => bottom.current?.scrollIntoView({ behavior: "smooth" }),
-      80,
-    );
+    return turn;
   }
   async function upload(files: File[]) {
     if (!files.length || busy) return;
@@ -694,27 +728,29 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                           />
                         </button>
                       </div>
-                      <small>
-                        {t.chat
-                          ? t.pending
-                            ? "Thinking…"
-                            : t.local
-                              ? t.answer
-                                ? "DataHub · Quick help"
-                                : "Cloudflare is unavailable. Please try again."
-                              : "Cloudflare · General chat"
-                          : t.pending
-                            ? "Reading excerpts…"
-                            : t.fallback
-                              ? "AI could not provide a cited answer · Local results"
-                              : t.answer
-                                ? "Cloudflare AI · Check the sources below"
-                                : t.hits.length
-                                  ? "Source excerpts · Local search"
-                                  : "No matching passages. Try other keywords."}
-                      </small>
+                      {(!t.answer || t.local) && (
+                        <small>
+                          {t.chat
+                            ? t.pending
+                              ? "Thinking…"
+                              : t.local
+                                ? t.answer
+                                  ? "DataHub · Quick help"
+                                  : "Cloudflare is unavailable. Please try again."
+                                : "Cloudflare · General chat"
+                            : t.pending
+                              ? "Reading excerpts…"
+                              : t.fallback
+                                ? "AI could not provide a cited answer · Local results"
+                                : t.answer
+                                  ? "Cloudflare AI · Check the sources below"
+                                  : t.hits.length
+                                    ? "Source excerpts · Local search"
+                                    : "No matching passages. Try other keywords."}
+                        </small>
+                      )}
                       {t.answer && (
-                        <p>
+                        <p className="reply">
                           {t.answer.split(/(\[\d+\])/g).map((part, j) => {
                             const h = t.hits[Number(part.slice(1, -1)) - 1];
                             return h && /^\[\d+\]$/.test(part) ? (
@@ -733,19 +769,41 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                           })}
                         </p>
                       )}
-                      {t.hits.map((h, k) => (
-                        <p key={k}>
-                          {h.text}
-                          <button
-                            className="cite"
-                            onClick={() => V({ doc: h.doc, start: h.index })}
-                          >
-                            [{k + 1}] {h.doc.name} · p. {h.index + 1}
-                          </button>
-                        </p>
-                      ))}
+                      {!!t.hits.length && (
+                        <details open={!t.answer}>
+                          <summary>Sources · {t.hits.length}</summary>
+                          {t.hits.map((h, k) => (
+                            <p key={k}>
+                              {h.text}
+                              <button
+                                className="cite"
+                                onClick={() =>
+                                  V({ doc: h.doc, start: h.index })
+                                }
+                              >
+                                [{k + 1}] {h.doc.name} · p. {h.index + 1}
+                              </button>
+                            </p>
+                          ))}
+                        </details>
+                      )}
                     </section>
                   ))}
+                  {tab === "Workspace" && !busy && turns.length > 0 && (
+                    <div className="nextQuestions">
+                      <strong>Would you like to explore more?</strong>
+                      <div className="actions">
+                        {(turns.at(-1)?.hits.length
+                          ? ["Summarize", "Key takeaways", "Explain it"]
+                          : ["Tell me more", "Give me an example"]
+                        ).map((label) => (
+                          <button key={label} onClick={() => ask(label)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </section>
               )}
               {tab === "Workspace" && (
@@ -845,21 +903,23 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                         )}
                       </div>
                     )}
-                  <div className="actions">
-                    {actions.map((a, i) => {
-                      const Icon = [FileText, GitCompareArrows, Lightbulb][i];
-                      return (
-                        <button
-                          key={a}
-                          disabled={!active.length || busy}
-                          onClick={() => ask(a)}
-                        >
-                          <Icon />
-                          {a}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {!turns.length && (
+                    <div className="actions">
+                      {actions.map((a, i) => {
+                        const Icon = [FileText, GitCompareArrows, Lightbulb][i];
+                        return (
+                          <button
+                            key={a}
+                            disabled={!active.length || busy}
+                            onClick={() => ask(a)}
+                          >
+                            <Icon />
+                            {a}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {!active.length && (
                     <p>Select a document to start searching.</p>
                   )}
