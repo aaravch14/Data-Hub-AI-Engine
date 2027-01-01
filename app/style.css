@@ -493,3 +493,32 @@ article > section > p {
     margin-bottom: 18px;
   }
 }
+.account {
+  margin: 24px 0;
+}
+.account form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.account input {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.opt {
+  display: block;
+  text-align: center;
+  margin: 16px auto;
+  font-size: 13px;
+  color: var(--sub);
+}
+.ref {
+  display: inline;
+  color: var(--accent);
+  padding: 0 3px;
+  font-weight: 650;
+}

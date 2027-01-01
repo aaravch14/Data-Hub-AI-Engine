@@ -1,0 +1,40 @@
+const assert = require("node:assert/strict");
+const { registerHooks } = require("node:module");
+registerHooks({
+  resolve(specifier, context, next) {
+    return next(
+      specifier === "next/server" ? "next/server.js" : specifier,
+      context,
+    );
+  },
+});
+const { POST } = require("./app/api/chat/route.ts");
+const { GET } = require("./app/api/services/route.ts");
+async function run() {
+  delete process.env.LANGSMITH_API_KEY;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  const send = (passages) =>
+    POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: "Exam date?", passages }),
+      }),
+    );
+  assert.equal((await send([])).status, 400);
+  assert.equal((await send(["test"])).status, 503);
+  process.env.SUPABASE_URL = "https://demo.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "sb_secret_unsafe";
+  assert.equal((await GET().json()).auth, null);
+  process.env.CLOUDFLARE_ACCOUNT_ID = "a".repeat(32);
+  process.env.CLOUDFLARE_API_TOKEN = "test";
+  let response = "Monday [1]";
+  global.fetch = async () => Response.json({ result: { response } });
+  assert.equal((await (await send(["Monday"])).json()).answer, response);
+  response = "Tuesday [2]";
+  assert.equal((await send(["Monday"])).status, 422);
+  global.fetch = async () => new Response("", { status: 429 });
+  assert.equal((await send(["Monday"])).status, 502);
+  console.log("Service checks passed");
+}
+run();

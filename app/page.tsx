@@ -27,7 +27,14 @@ import {
 } from "lucide-react";
 import samples from "./samples.json";
 import { Doc, extract, openPDF, actions, search } from "./engine";
-type Turn = { q: string; hits: ReturnType<typeof search> };
+import { Account, useServices } from "./account";
+type Turn = {
+  answer?: string;
+  pending?: boolean;
+  fallback?: boolean;
+  q: string;
+  hits: ReturnType<typeof search>;
+};
 function Logo() {
   return (
     <svg viewBox="0 0 64 64" width="100%" aria-hidden>
@@ -126,6 +133,8 @@ function Viewer({
   );
 }
 export default function Home() {
+  const services = useServices();
+  const [cloud, allow] = useState(false);
   const [docs, D] = useState<Doc[]>(samples),
     [off, O] = useState<string[]>([]),
     [text, T] = useState(""),
@@ -158,8 +167,35 @@ export default function Home() {
     if (innerWidth < 801) S(false);
   }
   function ask(q: string) {
-    if (!q.trim() || !active.length) return;
-    const turn = { q: q.trim(), hits: search(q.trim(), active) };
+    if (busy || !q.trim() || !active.length) return;
+    const turn: Turn = { q: q.trim(), hits: search(q.trim(), active) };
+    if (cloud && services.ai && turn.hits.length) {
+      turn.pending = true;
+      U(true);
+      fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(22000),
+        body: JSON.stringify({
+          question: turn.q,
+          passages: turn.hits.map((h) => h.text),
+        }),
+      })
+        .then((r) => r.json())
+        .catch(() => ({}))
+        .then(({ answer }) => {
+          const finished = {
+            ...turn,
+            answer,
+            pending: false,
+            fallback: !answer,
+          };
+          const replace = (t: Turn) => (t === turn ? finished : t);
+          H((h) => h.map((chat) => chat.map(replace)));
+          F((items) => items.map(replace));
+          U(false);
+        });
+    }
     H(
       id < 0
         ? [[turn], ...history]
@@ -276,7 +312,7 @@ export default function Home() {
       </div>
       <p className="note">
         {docs.some((d) => d.url.startsWith("blob:"))
-          ? "Private to this tab · Refresh to clear files"
+          ? "Refresh to clear files and chats"
           : "Sample documents · Upload your own PDFs to replace them"}
       </p>
     </section>
@@ -343,7 +379,8 @@ export default function Home() {
         <div className="profile">
           <UserRound />
           <div>
-            Guest user<small>Local session</small>
+            {services.email ? "Signed in" : "Guest user"}
+            <small>Tab session</small>
           </div>
           <button title="Session settings" onClick={() => go("Settings")}>
             <Settings2 />
@@ -369,9 +406,11 @@ export default function Home() {
           {tab === "Settings" ? (
             <section>
               <h2>Session settings</h2>
+              <Account {...services} />
               <p>
-                PDFs and chats stay in this tab until refresh. Search uses
-                keywords from your documents. No files are sent to AI services.
+                Files and history stay in this tab until refresh, even when
+                signed in. Optional AI sends your question and matching text to
+                Cloudflare. Tracing excludes message content.
               </p>
               <button className="upload" onClick={() => location.reload()}>
                 Clear session and restore samples
@@ -414,10 +453,36 @@ export default function Home() {
                         </button>
                       </div>
                       <small>
-                        {t.hits.length
-                          ? "Source excerpts · Local search"
-                          : "No matching passages. Try other keywords."}
+                        {t.pending
+                          ? "Reading excerpts…"
+                          : t.fallback
+                            ? "AI could not provide a cited answer · Local results"
+                            : t.answer
+                              ? "Cloudflare AI · Check the sources below"
+                              : t.hits.length
+                                ? "Source excerpts · Local search"
+                                : "No matching passages. Try other keywords."}
                       </small>
+                      {t.answer && (
+                        <p>
+                          {t.answer.split(/(\[\d+\])/g).map((part, j) => {
+                            const h = t.hits[Number(part.slice(1, -1)) - 1];
+                            return h && /^\[\d+\]$/.test(part) ? (
+                              <button
+                                className="ref"
+                                key={j}
+                                onClick={() =>
+                                  V({ doc: h.doc, start: h.index })
+                                }
+                              >
+                                {part}
+                              </button>
+                            ) : (
+                              part
+                            );
+                          })}
+                        </p>
+                      )}
                       {t.hits.map((h, k) => (
                         <p key={k}>
                           {h.text}
@@ -425,7 +490,7 @@ export default function Home() {
                             className="cite"
                             onClick={() => V({ doc: h.doc, start: h.index })}
                           >
-                            {h.doc.name} · p. {h.index + 1}
+                            [{k + 1}] {h.doc.name} · p. {h.index + 1}
                           </button>
                         </p>
                       ))}
@@ -437,6 +502,7 @@ export default function Home() {
                 <>
                   <div className="composer">
                     <textarea
+                      maxLength={800}
                       aria-label="Question"
                       placeholder="Ask anything about your documents..."
                       value={text}
@@ -491,6 +557,17 @@ export default function Home() {
                       </section>
                     )}
                   </div>
+                  {services.ai && (
+                    <label className="opt">
+                      <input
+                        type="checkbox"
+                        checked={cloud}
+                        onChange={(e) => allow(e.target.checked)}
+                      />{" "}
+                      Use AI · Send my question and matching excerpts to
+                      Cloudflare
+                    </label>
+                  )}
                   <div className="actions">
                     {actions.map((a, i) => {
                       const Icon = [FileText, GitCompareArrows, Lightbulb][i];
