@@ -28,7 +28,29 @@ import {
 import samples from "./samples.json";
 import { Doc, extract, openPDF, actions, search } from "./engine";
 import { Account, useServices } from "./account";
+function quickReply(input: string) {
+  const q = input
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, "")
+    .trim()
+    .replace(/ +/g, " ");
+  if (
+    /^(?:(?:hi+|hy|he+y+|hello+|hola|good morning|good evening) )?(?:how (?:are|ae|r) (?:you|u)(?: doing)?|whats up|hi+|hy|hey+|hello+|hola|good morning|good evening)$/.test(
+      q,
+    )
+  )
+    return "Hi! I’m ready to help. How are you? You can ask what I do or try a question about your PDFs.";
+  if (
+    /^(who are you|what (?:are you|do you do|can you do|is (?:the )?use+ of you|is your (?:use|purpose))|how (?:can|do) i use (?:you|this|datahub)|how (?:does this|do you) work|help)$/.test(
+      q,
+    )
+  )
+    return "I help you find and compare information across PDFs. Attach up to three PDFs with the paperclip, choose PDF search, and ask a question. Click a source to open the exact page. Choose General chat for everyday questions.";
+  return "";
+}
 type Turn = {
+  chat?: boolean;
+  local?: boolean;
   answer?: string;
   pending?: boolean;
   fallback?: boolean;
@@ -134,6 +156,7 @@ function Viewer({
 }
 export default function Home() {
   const services = useServices();
+  const [general, setGeneral] = useState(false);
   const [cloud, allow] = useState(false);
   const [docs, D] = useState<Doc[]>(samples),
     [off, O] = useState<string[]>([]),
@@ -167,9 +190,22 @@ export default function Home() {
     if (innerWidth < 801) S(false);
   }
   function ask(q: string) {
-    if (busy || !q.trim() || !active.length) return;
-    const turn: Turn = { q: q.trim(), hits: search(q.trim(), active) };
-    if (cloud && services.ai && turn.hits.length) {
+    if (busy || !q.trim()) return;
+    const quick = quickReply(q);
+    const chat = general || !!quick;
+    if (!chat && !active.length) {
+      N("Select a PDF or choose General chat.");
+      return;
+    }
+    const online = services.ai && (general || cloud);
+    const turn: Turn = {
+      q: q.trim(),
+      chat,
+      hits: chat ? [] : search(q.trim(), active),
+      answer: chat ? quick || undefined : undefined,
+      local: chat,
+    };
+    if (online && (chat || turn.hits.length)) {
       turn.pending = true;
       U(true);
       fetch("/api/chat", {
@@ -178,6 +214,13 @@ export default function Home() {
         signal: AbortSignal.timeout(22000),
         body: JSON.stringify({
           question: turn.q,
+          mode: chat ? "chat" : "pdf",
+          history: chat
+            ? turns
+                .filter((t) => t.chat && !t.local && t.answer)
+                .slice(-3)
+                .map((t) => ({ q: t.q, answer: t.answer?.slice(0, 1200) }))
+            : [],
           passages: turn.hits.map((h) => h.text),
         }),
       })
@@ -186,7 +229,8 @@ export default function Home() {
         .then(({ answer }) => {
           const finished = {
             ...turn,
-            answer,
+            answer: answer || turn.answer,
+            local: !answer,
             pending: false,
             fallback: !answer,
           };
@@ -423,10 +467,11 @@ export default function Home() {
               {tab === "Workspace" && id < 0 ? (
                 <div className="hero">
                   <Logo />
-                  <h1>Ask your documents</h1>
+                  <h1>{general ? "General chat" : "Ask your documents"}</h1>
                   <p>
-                    Explore ideas, compare sources, and find answers across your
-                    PDFs.
+                    {general
+                      ? "Say hello, ask how DataHub works, or explore a new idea."
+                      : "Explore ideas, compare sources, and find answers across your PDFs."}
                   </p>
                 </div>
               ) : (
@@ -453,15 +498,23 @@ export default function Home() {
                         </button>
                       </div>
                       <small>
-                        {t.pending
-                          ? "Reading excerpts…"
-                          : t.fallback
-                            ? "AI could not provide a cited answer · Local results"
-                            : t.answer
-                              ? "Cloudflare AI · Check the sources below"
-                              : t.hits.length
-                                ? "Source excerpts · Local search"
-                                : "No matching passages. Try other keywords."}
+                        {t.chat
+                          ? t.pending
+                            ? "Thinking…"
+                            : t.local
+                              ? t.answer
+                                ? "DataHub · Quick help"
+                                : "Cloudflare is unavailable. Please try again."
+                              : "Cloudflare · General chat"
+                          : t.pending
+                            ? "Reading excerpts…"
+                            : t.fallback
+                              ? "AI could not provide a cited answer · Local results"
+                              : t.answer
+                                ? "Cloudflare AI · Check the sources below"
+                                : t.hits.length
+                                  ? "Source excerpts · Local search"
+                                  : "No matching passages. Try other keywords."}
                       </small>
                       {t.answer && (
                         <p>
@@ -504,7 +557,11 @@ export default function Home() {
                     <textarea
                       maxLength={800}
                       aria-label="Question"
-                      placeholder="Ask anything about your documents..."
+                      placeholder={
+                        general
+                          ? "Ask me anything…"
+                          : "Ask about your PDFs or say hi…"
+                      }
                       value={text}
                       onChange={(e) => T(e.target.value)}
                       onKeyDown={(e) => {
@@ -532,7 +589,7 @@ export default function Home() {
                       <button
                         className="send"
                         title="Send question"
-                        disabled={!active.length || busy}
+                        disabled={busy}
                         onClick={() =>
                           text.trim()
                             ? ask(text)
@@ -558,32 +615,48 @@ export default function Home() {
                     )}
                   </div>
                   {services.ai && (
-                    <label className="opt">
-                      <input
-                        type="checkbox"
-                        checked={cloud}
-                        onChange={(e) => allow(e.target.checked)}
-                      />{" "}
-                      Use AI · Send my question and matching excerpts to
-                      Cloudflare
-                    </label>
+                    <div className="opt">
+                      <select
+                        aria-label="Chat mode"
+                        value={general ? "chat" : "pdf"}
+                        onChange={(e) => setGeneral(e.target.value === "chat")}
+                      >
+                        <option value="pdf">PDF search</option>
+                        <option value="chat">General chat</option>
+                      </select>
+                      {general ? (
+                        "Cloudflare receives your message and up to 3 previous AI chat exchanges. No PDFs."
+                      ) : (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={cloud}
+                            onChange={(e) => allow(e.target.checked)}
+                          />{" "}
+                          Use AI · Send my question and matching excerpts to
+                          Cloudflare
+                        </label>
+                      )}
+                    </div>
                   )}
-                  <div className="actions">
-                    {actions.map((a, i) => {
-                      const Icon = [FileText, GitCompareArrows, Lightbulb][i];
-                      return (
-                        <button
-                          key={a}
-                          disabled={!active.length || busy}
-                          onClick={() => ask(a)}
-                        >
-                          <Icon />
-                          {a}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {!active.length && (
+                  {!general && (
+                    <div className="actions">
+                      {actions.map((a, i) => {
+                        const Icon = [FileText, GitCompareArrows, Lightbulb][i];
+                        return (
+                          <button
+                            key={a}
+                            disabled={!active.length || busy}
+                            onClick={() => ask(a)}
+                          >
+                            <Icon />
+                            {a}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {!general && !active.length && (
                     <p>Select a document to start searching.</p>
                   )}
                   {id < 0 && library}

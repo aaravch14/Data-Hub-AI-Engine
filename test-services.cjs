@@ -31,6 +31,30 @@ async function run() {
   let response = "Monday [1]";
   global.fetch = async () => Response.json({ result: { response } });
   assert.equal((await (await send(["Monday"])).json()).answer, response);
+  const chat = (passages) =>
+    POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          question: "How can I use you?",
+          mode: "chat",
+          passages,
+          history: [{ q: "Hi", answer: "Hello" }],
+        }),
+      }),
+    );
+  assert.equal((await chat(["private"])).status, 400);
+  global.fetch = async (_, options) => {
+    const { messages } = JSON.parse(options.body);
+    assert.deepEqual(
+      messages.slice(1).map((m) => m.content),
+      ["Hi", "Hello", "How can I use you?"],
+    );
+    return Response.json({ result: { response: "Attach a PDF." } });
+  };
+  assert.equal((await (await chat([])).json()).answer, "Attach a PDF.");
+  global.fetch = async () => Response.json({ result: { response } });
   response = "Tuesday [2]";
   assert.equal((await send(["Monday"])).status, 422);
   global.fetch = async () => new Response("", { status: 429 });
