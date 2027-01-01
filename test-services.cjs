@@ -13,12 +13,12 @@ const { GET } = require("./app/api/services/route.ts");
 async function run() {
   delete process.env.LANGSMITH_API_KEY;
   delete process.env.CLOUDFLARE_API_TOKEN;
-  const send = (passages) =>
+  const send = (passages, extra = {}) =>
     POST(
       new Request("http://localhost/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: "Exam date?", passages }),
+        body: JSON.stringify({ question: "Exam date?", passages, ...extra }),
       }),
     );
   assert.equal((await send([])).status, 400);
@@ -55,6 +55,17 @@ async function run() {
   };
   assert.equal((await (await chat([])).json()).answer, "Attach a PDF.");
   global.fetch = async () => Response.json({ result: { response } });
+  const compare = () =>
+    send(["Monday", "Tuesday"], {
+      compare: true,
+      sources: [
+        { file: 1, page: 2 },
+        { file: 2, page: 1 },
+      ],
+    });
+  assert.equal((await compare()).status, 422);
+  response = "Monday [1] conflicts with Tuesday [2].";
+  assert.equal((await compare()).status, 200);
   response = "Tuesday [2]";
   assert.equal((await send(["Monday"])).status, 422);
   global.fetch = async () => new Response("", { status: 429 });

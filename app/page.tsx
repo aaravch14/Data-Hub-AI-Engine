@@ -365,6 +365,11 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                 .map((t) => ({ q: t.q, answer: t.answer?.slice(0, 1200) }))
             : [],
           passages: turn.hits.map((h) => h.text),
+          sources: turn.hits.map((h) => ({
+            file: active.indexOf(h.doc) + 1,
+            page: h.index + 1,
+          })),
+          compare: overview && /compare/i.test(clean) && active.length > 1,
         }),
       })
         .then((r) => r.json())
@@ -779,7 +784,15 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                       )}
                       {!!t.hits.length && (
                         <details open={!t.answer}>
-                          <summary>Sources · {t.hits.length}</summary>
+                          <summary>
+                            Sources · {new Set(t.hits.map((h) => h.doc)).size}{" "}
+                            PDF
+                            {new Set(t.hits.map((h) => h.doc)).size === 1
+                              ? ""
+                              : "s"}{" "}
+                            · {t.hits.length} passage
+                            {t.hits.length === 1 ? "" : "s"}
+                          </summary>
                           {t.hits.map((h, k) => (
                             <p key={k}>
                               {h.text}

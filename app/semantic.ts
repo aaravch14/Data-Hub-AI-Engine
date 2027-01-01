@@ -82,15 +82,29 @@ export async function rank(
     .map((h, i) => ({ ...h, score: scores[i] }))
     .filter((h) => active.includes(h.doc) && h.score >= 0.58)
     .sort((a, b) => b.score - a.score);
-  const combined: Hits = [];
-  for (const h of [...hits.slice(0, 3), ...keywords, ...hits]) {
-    if (combined.length >= 9) break;
-    if (
-      !combined.some(
+  return fuse(keywords, hits);
+}
+
+// Reciprocal rank fusion combines rankings without comparing keyword counts to cosine scores.
+export function fuse(keywords: Hits, meaning: Hits) {
+  const pool: Hits = [];
+  for (const list of [keywords, meaning]) {
+    list.forEach((h, i) => {
+      const prior = pool.find(
         (x) => x.doc === h.doc && x.index === h.index && x.text === h.text,
-      )
-    )
-      combined.push(h);
+      );
+      const weight = 1 / (10 + i);
+      if (prior) prior.score += weight;
+      else pool.push({ ...h, score: weight });
+    });
   }
-  return combined;
+  pool.sort((a, b) => b.score - a.score);
+  // Reserve one slot per relevant PDF, then prefer new pages over repeat snippets.
+  const chosen: Hits = [];
+  for (const h of pool)
+    if (!chosen.some((x) => x.doc === h.doc)) chosen.push(h);
+  for (const h of pool)
+    if (!chosen.some((x) => x.doc === h.doc && x.index === h.index))
+      chosen.push(h);
+  return [...chosen, ...pool.filter((h) => !chosen.includes(h))].slice(0, 9);
 }

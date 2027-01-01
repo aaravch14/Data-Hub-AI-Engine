@@ -15,7 +15,7 @@ const { chromium } = require("playwright-core");
     await p.setViewportSize({ width: 390, height: 844 });
     await p.screenshot({ path: "/tmp/mobile.jpg" });
     await p.setInputFiles("input", ["public/0.pdf", "public/1.pdf"]);
-    await p.waitForTimeout(1800);
+    await p.getByLabel("Select 1.pdf").waitFor();
     console.log((await p.locator("body").innerText()).slice(-500));
     await p.fill("textarea", "How do neural networks learn?");
     await p.press("textarea", "Enter");
@@ -28,13 +28,9 @@ const { chromium } = require("playwright-core");
     await p.getByLabel("Select 1.pdf").click();
     await p.fill("textarea", "neural networks");
     await p.press("textarea", "Enter");
-    await p.waitForSelector(".thread section:last-child small");
-    if (
-      !(await p.locator(".thread section").last().innerText()).includes(
-        "No matching",
-      )
-    )
-      throw Error("Selection failed");
+    const second = p.locator(".thread section").nth(1);
+    await second.locator("small").waitFor({ timeout: 5000 });
+    if (await second.locator(".cite").count()) throw Error("Selection failed");
     console.log("Selection passed");
   } finally {
     await b.close();

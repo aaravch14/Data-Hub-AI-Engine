@@ -25,3 +25,7 @@ Run supabase/setup.sql once in the project's Supabase SQL Editor as database own
 ### Semantic search
 
 After setup.sql, run supabase/vectors.sql in Supabase SQL Editor. Sign in, enable Cloudflare AI, then enable semantic search. All loaded PDF passages go to Workers AI (BGE small English v1.5, 384 dimensions). Maximum 96 passages per workspace, 24 per embedding batch. The app limits embedding requests to 40 per user and 200 total per database day, including failed provider requests. These limits do not cap other Cloudflare usage. Save workspace to persist the vectors for seven days. Unsaved indexes use browser cosine similarity. Saved indexes use pgvector with browser fallback. Keyword matches are retained. Summaries and comparisons use representative excerpts. Similarity and citation numbers do not guarantee factual accuracy.
+
+### Multi-document retrieval
+
+Keyword ranking gives extra weight to exact numbers. Semantic search merges the keyword and vector rankings with reciprocal rank fusion, taking the highest ranked passage from each matching file before filling remaining slots with distinct pages. The Compare documents shortcut checks that citations cover each represented PDF. This checks citation coverage only. Run node test-rag.cjs and node test-services.cjs for ranking and citation tests.

@@ -41,7 +41,7 @@ function tokens(s: string) {
       .match(/[\p{L}\d]+/gu)
       ?.filter(
         (w) =>
-          !"how what is a the in on it an and do does are of for to my when should i about from explain which me tell these this with can you"
+          !"how what is a the in on it an and do does are of for to my when should i about from explain which me tell these this with can you where why who both all compare pdf pdfs document documents files file according across between two"
             .split(" ")
             .includes(w),
       )
@@ -52,11 +52,13 @@ export const actions = ["Summarize", "Compare documents", "Key takeaways"];
 export function search(q: string, docs: Doc[]) {
   const mode = actions.indexOf(q),
     words = new Set(tokens(q));
-  return docs.flatMap((doc) => {
+  const candidates = docs.flatMap((doc) => {
     const hits = doc.pages.flatMap((page, index) =>
       (page.match(/.{1,420}(?:\s|$)|.{1,420}/gu) || []).map((text) => {
         const match = new Set(tokens(text).filter((w) => words.has(w)));
-        return { doc, index, text, score: match.size };
+        // Prefer rare literal identifiers and dates when the user supplies them.
+        const exact = [...match].filter((w) => /\d/.test(w)).length;
+        return { doc, index, text, score: match.size + exact * 2 };
       }),
     );
     if (mode === 0 || mode === 1) {
@@ -73,7 +75,8 @@ export function search(q: string, docs: Doc[]) {
       return hits
         .map((h) => ({ ...h, score: weight(h) }))
         .sort((a, b) => b.score - a.score)
-        .slice(0, mode === 0 ? 2 : 1);
+        .filter((h, i, all) => all.findIndex((x) => x.index === h.index) === i)
+        .slice(0, 3);
     }
     if (mode === 2)
       return hits
@@ -82,6 +85,8 @@ export function search(q: string, docs: Doc[]) {
     return hits
       .filter((h) => h.score)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 2);
+      .slice(0, 3);
   });
+
+  return candidates.sort((a, b) => b.score - a.score);
 }
