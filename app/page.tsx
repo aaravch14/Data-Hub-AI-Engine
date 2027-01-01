@@ -46,7 +46,7 @@ function quickReply(input: string) {
       q,
     )
   )
-    return "I help you find and compare information across files. Attach up to three PDF or CSV files with the paperclip, and ask a question. Click a source to open the exact page or row. You can also ask everyday questions right here.";
+    return "I help you find and compare information across files. Attach up to three PDF, CSV or TXT files with the paperclip, and ask a question. Click a source to open the exact page, row or line. You can also ask everyday questions right here.";
   return "";
 }
 import { pack, unpack } from "./snapshot";
@@ -103,7 +103,7 @@ function Viewer({
     [error, msg] = useState("");
   useEffect(() => {
     let active = true;
-    if (doc.csv) return;
+    if (doc.csv || doc.txt) return;
     openPDF(doc.url)
       .then(async (pdf) => {
         try {
@@ -146,7 +146,10 @@ function Viewer({
           </button>
           {doc.csv
             ? "Row " + (page + 2) + " of " + (doc.pages.length + 1)
-            : "Page " + (page + 1) + " of " + doc.pages.length}
+            : (doc.txt ? "Line " : "Page ") +
+              (page + 1) +
+              " of " +
+              doc.pages.length}
           <button
             disabled={page === doc.pages.length - 1}
             onClick={() => set(page + 1)}
@@ -155,7 +158,23 @@ function Viewer({
           </button>
         </div>
         {error}
-        {doc.csv ? (
+        {doc.txt ? (
+          <div className="txtPreview" aria-label="Text preview">
+            {doc.pages.slice(Math.max(0, page - 3), page + 6).map((line, i) => {
+              const n = Math.max(0, page - 3) + i;
+              return (
+                <button
+                  key={n}
+                  aria-current={n === page}
+                  onClick={() => set(n)}
+                >
+                  <span>{n + 1}</span>
+                  <span>{line || " "}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : doc.csv ? (
           <>
             <p>Row 1 contains column names.</p>
             <div className="gridScroll">
@@ -280,7 +299,9 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       80,
     );
     const context = parts.some((x) =>
-      /\b(pdfs?|csvs?|rows? \d+|documents?|files?)\b/i.test(x),
+      /\b(pdfs?|csvs?|txt|text files?|lines? #?\d+|rows? \d+|documents?|files?)\b/i.test(
+        x,
+      ),
     );
     try {
       await Promise.all(
@@ -314,11 +335,11 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         clean,
       );
     const explicit =
-      /\b(?:pdfs?|csvs?|rows? \d+|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
+      /\b(?:pdfs?|csvs?|txt|text files?|lines? #?\d+|rows? \d+|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
         clean,
       );
     const overview =
-      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|csvs?|rows? \d+|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
+      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|csvs?|txt|text files?|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
         clean,
       );
     const social =
@@ -344,7 +365,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             );
 
     if (
-      !/\brow\s*#?\s*\d+/i.test(clean) &&
+      !/\b(?:line|row)\s*#?\s*\d+/i.test(clean) &&
       semantic &&
       index &&
       cloud &&
@@ -410,6 +431,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             file: active.indexOf(h.doc) + 1,
             page: h.index + (h.doc.csv ? 2 : 1),
             csv: !!h.doc.csv,
+            txt: !!h.doc.txt,
           })),
           compare: overview && /compare/i.test(clean) && active.length > 1,
         }),
@@ -588,7 +610,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
           onClick={() => file.current?.click()}
         >
           <Upload />
-          Upload PDF or CSV
+          Upload PDF, CSV or TXT
         </button>
       </div>
       <div className="files">
@@ -602,7 +624,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
               <strong>{d.name}</strong>
             </button>
             <span>
-              {d.pages.length} {d.csv ? "rows" : "pages"}
+              {d.pages.length} {d.csv ? "rows" : d.txt ? "lines" : "pages"}
             </span>
             <button
               disabled={busy}
@@ -634,7 +656,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         hidden
         multiple
         type="file"
-        accept=".pdf,.csv,text/csv"
+        accept=".pdf,.csv,.txt,text/csv,text/plain"
         ref={file}
         onChange={(e) => {
           upload(Array.from(e.target.files || []));
@@ -759,7 +781,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                   <h1>Ask DataHub</h1>
                   <p>
                     Say hello, ask a question, or compare your files. I’ll find
-                    relevant pages automatically.
+                    relevant passages automatically.
                   </p>
                 </div>
               ) : (
@@ -849,7 +871,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                                 [{k + 1}] {h.doc.name} ·{" "}
                                 {h.doc.csv
                                   ? "row " + (h.index + 2)
-                                  : "p. " + (h.index + 1)}
+                                  : (h.doc.txt ? "line " : "p. ") +
+                                    (h.index + 1)}
                               </button>
                             </p>
                           ))}
@@ -892,7 +915,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                     />
                     <div className="row">
                       <button
-                        title="Attach PDF or CSV"
+                        title="Attach PDF, CSV or TXT"
                         disabled={busy}
                         onClick={() => file.current?.click()}
                       >

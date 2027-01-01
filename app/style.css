@@ -585,3 +585,21 @@ article > section > p {
   box-shadow: inset 4px 0 var(--accent);
   font-weight: bold;
 }
+.txtPreview button {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  width: 100%;
+  text-align: left;
+  padding: 10px 6px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.txtPreview button span:first-child {
+  color: var(--sub);
+  font-family: monospace;
+}
+.txtPreview button[aria-current="true"] {
+  background: var(--hover);
+  box-shadow: inset 3px 0 var(--accent);
+}

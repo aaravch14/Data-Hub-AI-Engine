@@ -53,7 +53,11 @@ export async function unpack(s: Awaited<ReturnType<typeof pack>>) {
         docs.push(
           await extract(
             new File([bytes], f.name, {
-              type: /\.csv$/i.test(f.name) ? "text/csv" : "application/pdf",
+              type: /\.txt$/i.test(f.name)
+                ? "text/plain"
+                : /\.csv$/i.test(f.name)
+                  ? "text/csv"
+                  : "application/pdf",
             }),
           ),
         );

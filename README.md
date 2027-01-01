@@ -33,3 +33,7 @@ Keyword ranking gives extra weight to exact numbers. Semantic search merges the 
 ### CSV files
 
 Upload UTF-8 comma-separated files with a unique header per column. Each CSV supports up to 1 MB, 2,000 data records, 50 columns and 800 characters per formatted row including labels. Quoted commas and embedded line breaks are supported. Row numbers count records beginning with header row 1, ignoring blank lines. Click a row citation to inspect its values. Search and answers use matching samples and cannot guarantee whole-file calculations. The semantic index still has a combined 96-passage limit. Run node test-csv.cjs to check parsing and row lookup.
+
+### Plain text
+
+Upload UTF-8 .txt files up to 1 MB and 10,000 lines. Blank lines count toward line numbers. Search for a phrase or ask “What is on line 3?” and click a citation to inspect the highlighted line. Semantic search keeps its combined limit of 96 passages. Long lines can span several passages. Run node test-txt.cjs for text extraction and citation checks.
