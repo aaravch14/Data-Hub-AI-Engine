@@ -98,6 +98,7 @@ export async function POST(req: Request) {
         };
       }).withConfig({ runName: "Check reference numbers" }),
     );
+  const runId = crypto.randomUUID();
   const callbacks: LangChainTracer[] = [];
   if (
     process.env.LANGSMITH_API_KEY &&
@@ -120,6 +121,26 @@ export async function POST(req: Request) {
       callbacks.push(tracer);
       after(async () => {
         await client.awaitPendingTraceBatches().catch(() => {});
+        // Only check the current request's server-generated ID during a smoke test.
+        if (req.headers.get("x-datahub-smoke") !== "trace") return;
+        for (const delay of [1200, 3500]) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          try {
+            const run = await client.readRun(runId);
+            if (run.id === runId && run.end_time) {
+              console.info(
+                "DataHub trace verified",
+                runId,
+                run.status,
+                run.child_run_ids?.length,
+              );
+              return;
+            }
+          } catch {
+            /* Allow time for indexing. */
+          }
+        }
+        console.warn("DataHub trace unconfirmed", runId);
       });
     } catch {
       console.warn("Tracing unavailable");
@@ -128,7 +149,7 @@ export async function POST(req: Request) {
   try {
     const result = await chain.invoke(
       { count: passages.length },
-      { runName: "DataHub PDF search", callbacks },
+      { runName: "DataHub PDF search", callbacks, runId },
     );
     return result.valid ? Response.json({ answer }) : fail(422);
   } catch {
