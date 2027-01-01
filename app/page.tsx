@@ -163,14 +163,18 @@ export default function Home() {
 }
 function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
   const [index, setIndex] = useState<Index>();
+  const [semantic, setSemantic] = useState(false);
   async function prepare() {
     if (!services.client || busy) return;
     U(true);
+    setSemantic(true);
     N("Building semantic search…");
     try {
       setIndex(await buildIndex(services.client, docs));
+      setSemantic(true);
       N("Semantic search ready. Save your workspace to keep it.");
     } catch (e) {
+      setSemantic(false);
       N((e as Error).message);
     } finally {
       U(false);
@@ -300,6 +304,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             );
 
     if (
+      semantic &&
       index &&
       cloud &&
       services.ai &&
@@ -396,6 +401,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       }
     }
     if (added.length) {
+      setSemantic(false);
       setIndex(undefined);
       D([...existing, ...added]);
       if (!existing.length) {
@@ -457,6 +463,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         const copy = await unpack(data);
         docs.forEach((d) => URL.revokeObjectURL(d.url));
         const parts = passages(copy.docs);
+        setSemantic(false);
         setIndex(
           data.vectorId && data.embeddings?.length === parts.length
             ? {
@@ -487,6 +494,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     }
   }
   function remove(d: Doc) {
+    setSemantic(false);
     setIndex(undefined);
     const keep = (t: Turn) => !t.hits.some((h) => h.doc === d);
     D(docs.filter((x) => x !== d));
@@ -871,38 +879,52 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                         <input
                           type="checkbox"
                           checked={cloud}
-                          onChange={(e) => allow(e.target.checked)}
+                          disabled={busy}
+                          onChange={(e) => {
+                            allow(e.target.checked);
+                            setSemantic(false);
+                          }}
                         />{" "}
                         Use Cloudflare AI · Sends your question and matching PDF
                         excerpts or up to 3 recent general exchanges.
                       </label>
                     </div>
                   )}
-                  {cloud &&
-                    services.ai &&
-                    services.email &&
-                    docs.length > 0 && (
-                      <div className="opt">
-                        {index ? (
-                          <span>
-                            Semantic search on · {index.parts.length} passages ·{" "}
-                            {index.stored ? "Saved" : "This tab"}
-                          </span>
-                        ) : (
-                          <>
-                            <button
-                              className="ref"
-                              disabled={busy}
-                              onClick={prepare}
-                            >
-                              Enable semantic search
-                            </button>{" "}
-                            · Sends text from all loaded PDFs to Cloudflare.
-                            Only selected sources are used for answers.
-                          </>
-                        )}
-                      </div>
-                    )}
+                  {services.ai && (
+                    <div className="opt">
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="Semantic search"
+                          checked={cloud && semantic}
+                          disabled={
+                            busy || !cloud || !services.email || !docs.length
+                          }
+                          onChange={(e) => {
+                            N("");
+                            if (e.target.checked && !index) void prepare();
+                            else setSemantic(e.target.checked);
+                          }}
+                        />{" "}
+                        Semantic search ·{" "}
+                        {!services.email
+                          ? "Sign in to use this feature."
+                          : !cloud
+                            ? "Enable Cloudflare AI first."
+                            : !docs.length
+                              ? "Upload a PDF first."
+                              : semantic
+                                ? index
+                                  ? index.parts.length +
+                                    " passages · " +
+                                    (index.stored ? "Saved" : "This tab")
+                                  : "Preparing…"
+                                : index
+                                  ? "Reuse indexed PDFs without uploading them again."
+                                  : "Sends text from all loaded PDFs to Cloudflare. Only selected sources are used for answers."}
+                      </label>
+                    </div>
+                  )}
                   {!turns.length && (
                     <div className="actions">
                       {actions.map((a, i) => {
