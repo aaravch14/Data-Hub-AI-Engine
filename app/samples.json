@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Machine Learning Basics.pdf",
+    "url": "/0.pdf",
+    "pages": [
+      "Machine learning uses examples to learn patterns and make predictions. A spam filter learns from messages marked as spam or safe.",
+      "Supervised learning uses labeled examples. Unsupervised learning finds patterns without labels, such as groups of customers with similar habits.",
+      "Testing on unseen data shows whether a model can apply what it learned to new examples."
+    ]
+  },
+  {
+    "name": "Neural Networks.pdf",
+    "url": "/1.pdf",
+    "pages": [
+      "Neural networks learn by adjusting the strength of connections between layers. Each layer transforms its inputs into a new representation.",
+      "During training, a network compares its predictions with the correct labels. Backpropagation helps determine how to adjust each connection to reduce errors.",
+      "Deep learning uses neural networks with multiple layers. In image recognition, early layers can detect edges while later layers recognize shapes."
+    ]
+  },
+  {
+    "name": "AI in Healthcare.pdf",
+    "url": "/2.pdf",
+    "pages": [
+      "In healthcare, machine learning can help clinicians identify patterns in patient data. Clinical decisions still require qualified human review.",
+      "Hospitals can use neural networks to flag unusual areas in medical images. Evaluation on data from different hospitals helps reveal performance gaps.",
+      "Privacy and fairness matter in healthcare. Teams should protect patient records and check whether errors vary across groups."
+    ]
+  }
+]

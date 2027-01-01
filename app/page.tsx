@@ -1,0 +1,523 @@
+"use client";
+import { useState, useRef, useEffect } from "react";
+import {
+  Plus,
+  PanelLeft,
+  FolderOpen,
+  MessageSquare,
+  Sun,
+  Moon,
+  Bookmark,
+  ArrowUp,
+  Paperclip,
+  ChevronDown,
+  Upload,
+  FileText,
+  GitCompareArrows,
+  Lightbulb,
+  Trash2,
+  X,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  BookOpen,
+  UserRound,
+  Settings2,
+  House,
+} from "lucide-react";
+import samples from "./samples.json";
+import { Doc, extract, openPDF, actions, search } from "./engine";
+type Turn = { q: string; hits: ReturnType<typeof search> };
+function Logo() {
+  return (
+    <svg viewBox="0 0 64 64" width="100%" aria-hidden>
+      <path fill="#89d6c1" d="M2 44 32 28 62 44 32 61Z" />
+      <path fill="#26aa94" d="M2 32 32 16 62 32 32 49Z" />
+      <path fill="#00786c" d="M2 20 32 4 62 20 32 37Z" />
+    </svg>
+  );
+}
+function Waves() {
+  return (
+    <svg
+      className="waves"
+      viewBox="0 0 1100 220"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      {Array.from({ length: 46 }, (_, i) => (
+        <path
+          key={i}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".75"
+          d={`M-5 ${60 + i * 2.9} C170 ${-70 + i * 5},230 ${270 - i * 2.7},490 ${128 + i * 0.6} S780 ${-30 + i * 6},1105 ${110 - i * 1.8}`}
+        />
+      ))}
+    </svg>
+  );
+}
+function Viewer({
+  doc,
+  start,
+  close,
+}: {
+  doc: Doc;
+  start: number;
+  close: () => void;
+}) {
+  const [page, set] = useState(start),
+    ref = useRef<HTMLCanvasElement>(null),
+    [error, msg] = useState("");
+  useEffect(() => {
+    let active = true;
+    openPDF(doc.url)
+      .then(async (pdf) => {
+        try {
+          const p = await pdf.getPage(page + 1);
+          if (!active) return;
+          const viewport = p.getViewport({
+            scale: 1000 / p.getViewport({ scale: 1 }).width,
+          });
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await p.render({ canvas, viewport }).promise;
+          const target = ref.current;
+          if (active && target) {
+            target.width = canvas.width;
+            target.height = canvas.height;
+            target.getContext("2d")!.drawImage(canvas, 0, 0);
+          }
+        } finally {
+          await pdf.loadingTask.destroy();
+        }
+      })
+      .catch(() => msg("Preview unavailable"));
+    return () => {
+      active = false;
+    };
+  }, [page, doc]);
+  return (
+    <div className="veil" onClick={close}>
+      <section className="viewer" onClick={(e) => e.stopPropagation()}>
+        <div className="row">
+          <strong>{doc.name}</strong>
+          <button onClick={close} aria-label="Close">
+            <X />
+          </button>
+        </div>
+        <div className="row">
+          <button disabled={!page} onClick={() => set(page - 1)}>
+            <ChevronLeft />
+          </button>
+          Page {page + 1} of {doc.pages.length}
+          <button
+            disabled={page === doc.pages.length - 1}
+            onClick={() => set(page + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        {error}
+        <canvas ref={ref} />
+      </section>
+    </div>
+  );
+}
+export default function Home() {
+  const [docs, D] = useState<Doc[]>(samples),
+    [off, O] = useState<string[]>([]),
+    [text, T] = useState(""),
+    [dark, B] = useState(false),
+    [toggle, S] = useState(false),
+    [menu, M] = useState(false),
+    [status, N] = useState(""),
+    [busy, U] = useState(false);
+  const [view, V] = useState<{ doc: Doc; start: number }>(),
+    [tab, A] = useState("Workspace"),
+    [history, H] = useState<Turn[][]>(() =>
+      [
+        "How do neural networks learn?",
+        "AI applications in healthcare",
+        "Supervised vs unsupervised learning",
+      ].map((q) => [{ q, hits: search(q, samples) }]),
+    ),
+    [id, I] = useState(-1),
+    [saved, F] = useState<Turn[]>([]);
+  const file = useRef<HTMLInputElement>(null),
+    bottom = useRef<HTMLDivElement>(null);
+  const active = docs.filter((d) => !off.includes(d.url)),
+    turns = tab === "Saved" ? saved : history[id] || [];
+  function go(name = "Workspace", i = -1) {
+    A(name);
+    I(i);
+    M(false);
+    N("");
+    T("");
+    if (innerWidth < 801) S(false);
+  }
+  function ask(q: string) {
+    if (!q.trim() || !active.length) return;
+    const turn = { q: q.trim(), hits: search(q.trim(), active) };
+    H(
+      id < 0
+        ? [[turn], ...history]
+        : history.map((h, i) => (i === id ? [...h, turn] : h)),
+    );
+    I(id < 0 ? 0 : id);
+    T("");
+    M(false);
+    N("");
+    setTimeout(
+      () => bottom.current?.scrollIntoView({ behavior: "smooth" }),
+      80,
+    );
+  }
+  async function upload(files: File[]) {
+    if (!files.length || busy) return;
+    const existing = docs.filter((d) => d.url.startsWith("blob:"));
+    if (files.length + existing.length > 3) {
+      N("Guest limit is 3 uploads. Remove a PDF to make room.");
+      return;
+    }
+    U(true);
+    N("Reading PDFs…");
+    const added: Doc[] = [];
+    const errors: string[] = [];
+    for (const f of files) {
+      try {
+        added.push(await extract(f));
+      } catch (e) {
+        errors.push(f.name + " — " + (e as Error).message);
+      }
+    }
+    if (added.length) {
+      D([...existing, ...added]);
+      if (!existing.length) {
+        H([]);
+        F([]);
+        O([]);
+      }
+      go();
+    }
+    N(errors.join(" "));
+    U(false);
+  }
+  function remove(d: Doc) {
+    const keep = (t: Turn) => !t.hits.some((h) => h.doc === d);
+    D(docs.filter((x) => x !== d));
+    H(history.filter((h) => h.every(keep)));
+    F(saved.filter(keep));
+    go();
+    URL.revokeObjectURL(d.url);
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        V(undefined);
+        M(false);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const check = (d: Doc) => (
+    <button
+      className={"tick " + (!off.includes(d.url) ? "checked" : "")}
+      aria-label={"Select " + d.name}
+      aria-pressed={!off.includes(d.url)}
+      onClick={() =>
+        O(
+          off.includes(d.url)
+            ? off.filter((x) => x !== d.url)
+            : [...off, d.url],
+        )
+      }
+    >
+      {!off.includes(d.url) && <Check size={13} />}
+    </button>
+  );
+  const library = (
+    <section className="library">
+      <div className="row">
+        <h2>
+          Documents <small>{docs.length}</small>
+        </h2>
+        <button
+          className="upload"
+          disabled={busy}
+          onClick={() => file.current?.click()}
+        >
+          <Upload />
+          Upload PDFs
+        </button>
+      </div>
+      <div className="files">
+        {docs.map((d) => (
+          <div key={d.url} className="file">
+            {check(d)}
+            <button className="open" onClick={() => V({ doc: d, start: 0 })}>
+              <span className="pdf">
+                <FileText />
+              </span>
+              <strong>{d.name}</strong>
+            </button>
+            <span>{d.pages.length} pages</span>
+            <button
+              disabled={busy}
+              title="Remove document and linked chats"
+              onClick={() => remove(d)}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        ))}
+      </div>
+      <p className="note">
+        {docs.some((d) => d.url.startsWith("blob:"))
+          ? "Private to this tab · Refresh to clear files"
+          : "Sample documents · Upload your own PDFs to replace them"}
+      </p>
+    </section>
+  );
+  return (
+    <div
+      className={"shell " + (dark ? "dark " : "") + (toggle ? "toggle" : "")}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        upload(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <input
+        hidden
+        multiple
+        type="file"
+        accept=".pdf"
+        ref={file}
+        onChange={(e) => {
+          upload(Array.from(e.target.files || []));
+          e.target.value = "";
+        }}
+      />
+      <aside>
+        <div className="brand">
+          <Logo />
+          DataHub <b>AI</b>
+        </div>
+        <button className="new" onClick={() => go()}>
+          <Plus />
+          New chat
+        </button>
+        {["Workspace", "Documents", "Saved"].map((name, i) => {
+          const Icon = [House, FolderOpen, Bookmark][i];
+          return (
+            <button
+              key={name}
+              className={tab === name && id < 0 ? "active" : ""}
+              onClick={() => go(name)}
+            >
+              <Icon />
+              {name}
+            </button>
+          );
+        })}
+        <h4>
+          {docs.some((d) => d.url.startsWith("blob:"))
+            ? "Recent chats"
+            : "Sample chats"}
+        </h4>
+        <nav>
+          {history.map((h, i) => (
+            <button
+              key={i}
+              className={id === i ? "active" : ""}
+              onClick={() => go("Workspace", i)}
+            >
+              <MessageSquare />
+              <span>{h[0].q}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="profile">
+          <UserRound />
+          <div>
+            Guest user<small>Local session</small>
+          </div>
+          <button title="Session settings" onClick={() => go("Settings")}>
+            <Settings2 />
+          </button>
+        </div>
+      </aside>
+      {toggle && <div className="shade" onClick={() => S(false)} />}
+      <main onClick={() => menu && M(false)}>
+        <header>
+          <button title="Toggle sidebar" onClick={() => S(!toggle)}>
+            <PanelLeft />
+          </button>
+          <i />
+          {tab}
+          <div />
+          <button title="Switch theme" onClick={() => B(!dark)}>
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </header>
+        {tab === "Workspace" && id < 0 && <Waves />}
+        <article>
+          {status && <p role="status">{status}</p>}
+          {tab === "Settings" ? (
+            <section>
+              <h2>Session settings</h2>
+              <p>
+                PDFs and chats stay in this tab until refresh. Search uses
+                keywords from your documents. No files are sent to AI services.
+              </p>
+              <button className="upload" onClick={() => location.reload()}>
+                Clear session and restore samples
+              </button>
+            </section>
+          ) : tab === "Documents" ? (
+            library
+          ) : (
+            <>
+              {tab === "Workspace" && id < 0 ? (
+                <div className="hero">
+                  <Logo />
+                  <h1>Ask your documents</h1>
+                  <p>
+                    Explore ideas, compare sources, and find answers across your
+                    PDFs.
+                  </p>
+                </div>
+              ) : (
+                <section className="thread">
+                  {tab === "Saved" && <h2>Saved answers</h2>}
+                  {!turns.length && "Bookmark a result to see it here."}
+                  {turns.map((t, i) => (
+                    <section key={i}>
+                      <div className="row">
+                        <h2>{t.q}</h2>
+                        <button
+                          title="Bookmark"
+                          onClick={() =>
+                            F(
+                              saved.includes(t)
+                                ? saved.filter((x) => x !== t)
+                                : [...saved, t],
+                            )
+                          }
+                        >
+                          <Bookmark
+                            fill={saved.includes(t) ? "currentColor" : "none"}
+                          />
+                        </button>
+                      </div>
+                      <small>
+                        {t.hits.length
+                          ? "Source excerpts · Local search"
+                          : "No matching passages. Try other keywords."}
+                      </small>
+                      {t.hits.map((h, k) => (
+                        <p key={k}>
+                          {h.text}
+                          <button
+                            className="cite"
+                            onClick={() => V({ doc: h.doc, start: h.index })}
+                          >
+                            {h.doc.name} · p. {h.index + 1}
+                          </button>
+                        </p>
+                      ))}
+                    </section>
+                  ))}
+                </section>
+              )}
+              {tab === "Workspace" && (
+                <>
+                  <div className="composer">
+                    <textarea
+                      aria-label="Question"
+                      placeholder="Ask anything about your documents..."
+                      value={text}
+                      onChange={(e) => T(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          ask(text);
+                        }
+                      }}
+                    />
+                    <div className="row">
+                      <button
+                        title="Attach PDFs"
+                        disabled={busy}
+                        onClick={() => file.current?.click()}
+                      >
+                        <Paperclip />
+                      </button>
+                      <i />
+                      <button onClick={() => M(!menu)}>
+                        <BookOpen />
+                        {active.length} sources
+                        <ChevronDown size={14} />
+                      </button>
+                      <div />
+                      <button
+                        className="send"
+                        title="Send question"
+                        disabled={!active.length || busy}
+                        onClick={() =>
+                          text.trim()
+                            ? ask(text)
+                            : N("Type a question or choose a suggestion below.")
+                        }
+                      >
+                        <ArrowUp />
+                      </button>
+                    </div>
+                    {menu && (
+                      <section
+                        className="menu"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {docs.map((d) => (
+                          <div className="file" key={d.url}>
+                            {check(d)}
+                            {d.name}
+                          </div>
+                        ))}
+                        {!docs.length && "Upload a PDF to begin."}
+                      </section>
+                    )}
+                  </div>
+                  <div className="actions">
+                    {actions.map((a, i) => {
+                      const Icon = [FileText, GitCompareArrows, Lightbulb][i];
+                      return (
+                        <button
+                          key={a}
+                          disabled={!active.length || busy}
+                          onClick={() => ask(a)}
+                        >
+                          <Icon />
+                          {a}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!active.length && (
+                    <p>Select a document to start searching.</p>
+                  )}
+                  {id < 0 && library}
+                  <div ref={bottom} />
+                </>
+              )}
+            </>
+          )}
+        </article>
+      </main>
+      {view && <Viewer {...view} close={() => V(undefined)} />}
+    </div>
+  );
+}
