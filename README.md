@@ -21,3 +21,7 @@ Set values in Vercel Production, then redeploy. Never commit credentials. Run no
 ### Optional signed-in workspace
 
 Run supabase/setup.sql once in the project's Supabase SQL Editor as database owner. This creates a private table, an authenticated function and a pg_cron cleanup job. No service-role key is needed in Vercel. Sign in before uploading. Settings saves one replacement snapshot per account (up to three PDFs, roughly 10 MB combined with history). Restore it manually after refresh. Delete cloud copy removes the snapshot independently of the local tab. Access ends seven days after each save, with cleanup every 15 minutes. Provider backups may have separate retention. Monitor database usage on the free plan.
+
+### Semantic search
+
+After setup.sql, run supabase/vectors.sql in Supabase SQL Editor. Sign in, enable Cloudflare AI, then enable semantic search. All loaded PDF passages go to Workers AI (BGE small English v1.5, 384 dimensions). Maximum 96 passages per workspace, 24 per embedding batch. The app limits embedding requests to 40 per user and 200 total per database day, including failed provider requests. These limits do not cap other Cloudflare usage. Save workspace to persist the vectors for seven days. Unsaved indexes use browser cosine similarity. Saved indexes use pgvector with browser fallback. Keyword matches are retained. Summaries and comparisons use representative excerpts. Similarity and citation numbers do not guarantee factual accuracy.

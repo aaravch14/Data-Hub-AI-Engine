@@ -49,6 +49,7 @@ function quickReply(input: string) {
   return "";
 }
 import { pack, unpack } from "./snapshot";
+import { buildIndex, rank, passages, type Index } from "./semantic";
 export type Turn = {
   chat?: boolean;
   local?: boolean;
@@ -160,6 +161,20 @@ export default function Home() {
   return <Workspace key={services.email} services={services} />;
 }
 function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
+  const [index, setIndex] = useState<Index>();
+  async function prepare() {
+    if (!services.client || busy) return;
+    U(true);
+    N("Building semantic search…");
+    try {
+      setIndex(await buildIndex(services.client, docs));
+      N("Semantic search ready. Save your workspace to keep it.");
+    } catch (e) {
+      N((e as Error).message);
+    } finally {
+      U(false);
+    }
+  }
   const [cloud, allow] = useState(false);
   const [docs, D] = useState<Doc[]>(samples),
     [off, O] = useState<string[]>([]),
@@ -192,7 +207,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     T("");
     if (innerWidth < 801) S(false);
   }
-  function ask(q: string) {
+  async function ask(q: string) {
     if (busy || !q.trim()) return;
     const clean =
       q
@@ -218,7 +233,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       /^(?:thanks|thank you|ok(?:ay)?|bye|goodbye|good night|namaste|how are you today|how's it going|i(?:'m| am) (?:good|fine|great))[!.? ]*$/i.test(
         clean,
       ) && !explicit;
-    const hits =
+    let hits =
       quick || social
         ? []
         : follow
@@ -235,6 +250,28 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                 : clean,
               active,
             );
+    let notice = "";
+    if (
+      index &&
+      cloud &&
+      services.ai &&
+      services.client &&
+      active.length &&
+      !quick &&
+      !social &&
+      !overview &&
+      !follow
+    ) {
+      U(true);
+      N("Searching by meaning…");
+      try {
+        hits = await rank(services.client, index, clean, active, hits);
+      } catch {
+        notice = "Semantic search unavailable. Using keyword search.";
+      } finally {
+        U(false);
+      }
+    }
     const chat =
       !!quick || social || (!follow && !explicit && !overview && !hits.length);
     if (!chat && !active.length) {
@@ -300,7 +337,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     I(id < 0 ? 0 : id);
     T("");
     M(false);
-    N("");
+    N(notice);
     setTimeout(
       () => bottom.current?.scrollIntoView({ behavior: "smooth" }),
       80,
@@ -325,6 +362,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       }
     }
     if (added.length) {
+      setIndex(undefined);
       D([...existing, ...added]);
       if (!existing.length) {
         H([]);
@@ -352,7 +390,13 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     N("Working…");
     try {
       const payload =
-        operation === "save" ? await pack(docs, history, saved, off, id) : null;
+        operation === "save"
+          ? {
+              ...(await pack(docs, history, saved, off, id)),
+              embeddings: index?.embeddings,
+              vectorId: index?.vectorId,
+            }
+          : null;
       if (payload && new Blob([JSON.stringify(payload)]).size > 14500000) {
         N("Cloud copy too large. Try smaller PDFs or fewer chats.");
         return;
@@ -369,6 +413,8 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         );
         return;
       }
+      if (index && operation !== "load")
+        setIndex({ ...index, stored: operation === "save" });
       if (operation === "load") {
         if (!data) {
           N("No saved workspace found. Copies expire after seven days.");
@@ -376,6 +422,17 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         }
         const copy = await unpack(data);
         docs.forEach((d) => URL.revokeObjectURL(d.url));
+        const parts = passages(copy.docs);
+        setIndex(
+          data.vectorId && data.embeddings?.length === parts.length
+            ? {
+                parts,
+                vectorId: data.vectorId,
+                embeddings: data.embeddings,
+                stored: true,
+              }
+            : undefined,
+        );
         D(copy.docs);
         H(copy.chats);
         F(copy.saved);
@@ -396,6 +453,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     }
   }
   function remove(d: Doc) {
+    setIndex(undefined);
     const keep = (t: Turn) => !t.hits.some((h) => h.doc === d);
     D(docs.filter((x) => x !== d));
     H(history.filter((h) => h.every(keep)));
@@ -762,6 +820,31 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                       </label>
                     </div>
                   )}
+                  {cloud &&
+                    services.ai &&
+                    services.email &&
+                    docs.length > 0 && (
+                      <div className="opt">
+                        {index ? (
+                          <span>
+                            Semantic search on · {index.parts.length} passages ·{" "}
+                            {index.stored ? "Saved" : "This tab"}
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              className="ref"
+                              disabled={busy}
+                              onClick={prepare}
+                            >
+                              Enable semantic search
+                            </button>{" "}
+                            · Sends text from all loaded PDFs to Cloudflare.
+                            Only selected sources are used for answers.
+                          </>
+                        )}
+                      </div>
+                    )}
                   <div className="actions">
                     {actions.map((a, i) => {
                       const Icon = [FileText, GitCompareArrows, Lightbulb][i];
