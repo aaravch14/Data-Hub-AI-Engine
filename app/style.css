@@ -603,3 +603,27 @@ article > section > p {
   background: var(--hover);
   box-shadow: inset 3px 0 var(--accent);
 }
+.catalog {
+  margin: 14px 0;
+  text-align: left;
+  font-size: 14px;
+}
+.catalog summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.catalogForm {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.catalogForm input {
+  flex: 1;
+  min-width: 0;
+  background: var(--rail);
+  color: var(--ink);
+  border: 1px solid var(--sub);
+  border-radius: 10px;
+  padding: 10px;
+}

@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     q.length > 800 ||
     !Array.isArray(passages) ||
     (chat ? passages.length !== 0 : !passages.length) ||
-    passages.length > 9 ||
+    passages.length > 12 ||
     passages.some((t) => typeof t !== "string" || !t.trim() || t.length > 850)
   )
     return fail(400);
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
         (s) =>
           !Number.isInteger(s?.file) ||
           s.file < 1 ||
-          s.file > 3 ||
+          s.file > 4 ||
           !Number.isInteger(s.page) ||
           s.page < 1 ||
           (s.csv !== undefined && typeof s.csv !== "boolean") ||
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
                 {
                   role: "system",
                   content:
-                    "You are DataHub AI Engine, a friendly assistant. Respond naturally in the language of the user. Keep greetings brief. Answer general questions simply. If asked about yourself or how to use this app, explain that users can attach up to three files (selectable-text PDFs up to 10 MB and 100 pages or UTF-8 CSVs up to 1 MB and 2000 data rows or UTF-8 TXT up to 1 MB and 10000 lines) with the paperclip, select sources, ask a question or compare files, and click references to open pages, rows or lines. This single chat automatically searches selected files when relevant. No excerpts were found for this message. For file-specific requests ask for a selected file and specific keywords. Never invent citations or claim to access files.",
+                    "You are DataHub AI Engine, a friendly assistant. Respond naturally in the language of the user. Keep greetings brief. Answer general questions simply. If asked about yourself or how to use this app, explain that users can attach up to three files and a read-only database copy from Documents via Connect database (selectable-text PDFs up to 10 MB and 100 pages or UTF-8 CSVs up to 1 MB and 2000 data rows or UTF-8 TXT up to 1 MB and 10000 lines) with the paperclip, select sources, ask a question or compare files, and click references to open pages, rows or lines. This single chat automatically searches selected files when relevant. No excerpts were found for this message. For file-specific requests ask for a selected file and specific keywords. Never invent citations or claim to access files.",
                 },
                 ...history.flatMap(
                   ({ q, answer }: { q: string; answer: string }) => [

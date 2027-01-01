@@ -37,3 +37,11 @@ Upload UTF-8 comma-separated files with a unique header per column. Each CSV sup
 ### Plain text
 
 Upload UTF-8 .txt files up to 1 MB and 10,000 lines. Blank lines count toward line numbers. Search for a phrase or ask “What is on line 3?” and click a citation to inspect the highlighted line. Semantic search keeps its combined limit of 96 passages. Long lines can span several passages. Run node test-txt.cjs for text extraction and citation checks.
+
+### Supabase catalog and MCP
+
+Run supabase/records.sql once as the owner in the existing Supabase project. Only put shared data in public.datahub_catalog. Every authenticated user can read it. In Documents, expand Connect database, optionally enter a substring and import. The first 1,000 ordered rows are searched, returning up to 90 records. A CSV snapshot occupies a separate slot. Removing and importing again refreshes it and removes dependent chats. Cloud saving and optional AI processing apply to the imported copy like other files.
+
+The stateless MCP endpoint POST /api/mcp requires a valid DataHub Supabase bearer token. It exposes only search_catalog with an optional query string. No arbitrary SQL or user-defined hosts. Run node test-mcp.cjs with Node 24 for mock backend checks.
+
+Optional separate Supabase catalog for deliberately public data only: set DATAHUB_CATALOG_URL and DATAHUB_CATALOG_KEY (publishable) on the server and provision the same catalog columns with anonymous SELECT access in that external project. Never grant anonymous access to private records. The supplied SQL uses authenticated-only access for the default same-project setup.

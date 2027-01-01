@@ -26,6 +26,7 @@ import {
   House,
 } from "lucide-react";
 import { questions } from "./questions";
+import { catalogFile, catalogName } from "./catalog";
 import samples from "./samples.json";
 import { Doc, extract, openPDF, actions, search } from "./engine";
 import { Account, useServices } from "./account";
@@ -299,7 +300,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       80,
     );
     const context = parts.some((x) =>
-      /\b(pdfs?|csvs?|txt|text files?|lines? #?\d+|rows? \d+|documents?|files?)\b/i.test(
+      /\b(pdfs?|csvs?|txt|catalog|database|text files?|lines? #?\d+|rows? \d+|documents?|files?)\b/i.test(
         x,
       ),
     );
@@ -335,11 +336,11 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
         clean,
       );
     const explicit =
-      /\b(?:pdfs?|csvs?|txt|text files?|lines? #?\d+|rows? \d+|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
+      /\b(?:pdfs?|csvs?|txt|catalog|database|text files?|lines? #?\d+|rows? \d+|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
         clean,
       );
     const overview =
-      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|csvs?|txt|text files?|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
+      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|csvs?|txt|catalog|database|text files?|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
         clean,
       );
     const social =
@@ -451,10 +452,37 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     }
     return turn;
   }
-  async function upload(files: File[]) {
+  const [filter, changeFilter] = useState("");
+  async function connectCatalog() {
+    if (!services.client || busy) return;
+    U(true);
+    N("Reading the database…");
+    try {
+      const { file, limited } = await catalogFile(services.client, filter);
+      await upload([file], true, limited);
+    } catch (e) {
+      N((e as Error).message);
+    } finally {
+      U(false);
+    }
+  }
+  async function upload(files: File[], catalog = false, limited = false) {
     if (!files.length || busy) return;
     const existing = docs.filter((d) => d.url.startsWith("blob:"));
-    if (files.length + existing.length > 3) {
+    if (!catalog && files.some((f) => f.name === catalogName)) {
+      N(
+        "Rename this file. Database catalog.csv is reserved for database imports.",
+      );
+      return;
+    }
+    if (catalog && existing.some((d) => d.name === catalogName)) {
+      N("Remove the previous database copy before importing again.");
+      return;
+    }
+    if (
+      !catalog &&
+      files.length + existing.filter((d) => d.name !== catalogName).length > 3
+    ) {
       N("Guest limit is 3 uploads. Remove a file to make room.");
       return;
     }
@@ -480,7 +508,14 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       }
       go();
     }
-    N(errors.join(" "));
+    N(
+      errors.join(" ") ||
+        (catalog
+          ? limited
+            ? "Partial database copy. Filter to narrow the results."
+            : "Database copy added. Remove and import again to refresh."
+          : ""),
+    );
     U(false);
   }
   async function snapshot(operation: "save" | "load" | "delete") {
@@ -613,6 +648,35 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
           Upload PDF, CSV or TXT
         </button>
       </div>
+      <details className="catalog">
+        <summary>Connect database · MCP</summary>
+        {services.email ? (
+          <>
+            <p>
+              Import a read-only copy of up to 90 shared records. Searches the
+              first 1,000 records by code.
+            </p>
+            <div className="catalogForm">
+              <input
+                aria-label="Filter database"
+                placeholder="Topic or keyword (optional)"
+                maxLength={100}
+                value={filter}
+                onChange={(e) => changeFilter(e.target.value)}
+              />
+              <button
+                className="upload"
+                disabled={busy}
+                onClick={connectCatalog}
+              >
+                Import records
+              </button>
+            </div>
+          </>
+        ) : (
+          <p>Sign in through Settings to import records.</p>
+        )}
+      </details>
       <div className="files">
         {docs.map((d) => (
           <div key={d.url} className="file">

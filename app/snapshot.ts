@@ -42,7 +42,7 @@ export async function pack(
 export async function unpack(s: Awaited<ReturnType<typeof pack>>) {
   const docs: Doc[] = [];
   try {
-    if (s.files.length > 3) throw Error();
+    if (s.files.length > 4) throw Error();
     for (const f of s.files) {
       if ("sample" in f) {
         const sample = samples.find((d) => d.url === f.sample);
