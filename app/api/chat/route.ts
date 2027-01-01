@@ -141,7 +141,16 @@ export async function POST(req: Request) {
     if (!result.ok) throw Error("Model unavailable");
     const value = (await result.json()).result?.response;
     if (typeof value !== "string") throw Error("Invalid response");
-    answer = value.trim();
+    answer = chat
+      ? value.trim()
+      : value
+          .trim()
+          .replace(/\[(\d+(?:\s*,\s*\d+)+)\]/g, (_, numbers: string) =>
+            numbers
+              .split(/\s*,\s*/)
+              .map((n) => "[" + n + "]")
+              .join(" "),
+          );
     return { received: true };
   })
     .withConfig({ runName: "Cloudflare answer" })

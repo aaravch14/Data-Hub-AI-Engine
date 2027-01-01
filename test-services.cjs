@@ -66,6 +66,10 @@ async function run() {
   assert.equal((await compare()).status, 422);
   response = "Monday [1] conflicts with Tuesday [2].";
   assert.equal((await compare()).status, 200);
+  response = "Both [1, 2]";
+  assert.equal((await (await compare()).json()).answer, "Both [1] [2]");
+  response = "Bad [1, 3]";
+  assert.equal((await compare()).status, 422);
   response = "Tuesday [2]";
   assert.equal((await send(["Monday"])).status, 422);
   global.fetch = async () => new Response("", { status: 429 });
