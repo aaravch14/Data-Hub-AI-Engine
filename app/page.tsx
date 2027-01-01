@@ -45,7 +45,7 @@ function quickReply(input: string) {
       q,
     )
   )
-    return "I help you find and compare information across PDFs. Attach up to three PDFs with the paperclip, choose PDF search, and ask a question. Click a source to open the exact page. Choose General chat for everyday questions.";
+    return "I help you find and compare information across PDFs. Attach up to three PDFs with the paperclip, and ask a question. Click a source to open the exact page. You can also ask everyday questions right here.";
   return "";
 }
 type Turn = {
@@ -156,7 +156,7 @@ function Viewer({
 }
 export default function Home() {
   const services = useServices();
-  const [general, setGeneral] = useState(false);
+
   const [cloud, allow] = useState(false);
   const [docs, D] = useState<Doc[]>(samples),
     [off, O] = useState<string[]>([]),
@@ -191,18 +191,67 @@ export default function Home() {
   }
   function ask(q: string) {
     if (busy || !q.trim()) return;
-    const quick = quickReply(q);
-    const chat = general || !!quick;
+    const clean =
+      q
+        .trim()
+        .replace(/^(?:hi+|hy|hello+|hey+|hola|namaste)\b[\s,!?.]*/i, "")
+        .trim() || q.trim();
+    const quick = quickReply(clean) || quickReply(q);
+    const previous = turns.at(-1);
+    const follow =
+      !!previous?.hits.length &&
+      /^(?:explain (?:it|that|more)|tell me more|why|go on|simplify (?:it|that)|what about (?:it|that)|give (?:me )?an example)[?.! ]*$/i.test(
+        clean,
+      );
+    const explicit =
+      /\b(?:pdfs?|documents?|files?|uploaded|pages? \d+|sources?|excerpts?|attachments?)\b/i.test(
+        clean,
+      );
+    const overview =
+      /^(?:(?:please|can you|could you) )?(?:summari[sz]e|give me a summary|compare|key takeaways|what (?:is|are) (?:in|inside))(?: (?:of|my|these|the|this|both|all|two|uploaded|pdfs?|documents?|files?|them|it|sources?))*[?.! ]*$/i.test(
+        clean,
+      );
+    const social =
+      /^(?:thanks|thank you|ok(?:ay)?|bye|goodbye|good night|namaste|how are you today|how's it going|i(?:'m| am) (?:good|fine|great))[!.? ]*$/i.test(
+        clean,
+      ) && !explicit;
+    const hits =
+      quick || social
+        ? []
+        : follow
+          ? previous!.hits.filter((h) => active.includes(h.doc))
+          : search(
+              overview
+                ? actions[
+                    /compare/i.test(clean)
+                      ? 1
+                      : /takeaways/i.test(clean)
+                        ? 2
+                        : 0
+                  ]
+                : clean,
+              active,
+            );
+    const chat =
+      !!quick || social || (!follow && !explicit && !overview && !hits.length);
     if (!chat && !active.length) {
-      N("Select a PDF or choose General chat.");
+      N("Attach a PDF or select a source first.");
       return;
     }
-    const online = services.ai && (general || cloud);
+    const online = services.ai && cloud;
     const turn: Turn = {
       q: q.trim(),
       chat,
-      hits: chat ? [] : search(q.trim(), active),
-      answer: chat ? quick || undefined : undefined,
+      hits,
+      answer:
+        chat && !online
+          ? quick ||
+            (social
+              ? "Happy to help!"
+              : services.ai
+                ? "Enable Cloudflare AI below to get a conversational answer."
+                : "AI is currently unavailable.")
+          : undefined,
       local: chat,
     };
     if (online && (chat || turn.hits.length)) {
@@ -213,7 +262,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(22000),
         body: JSON.stringify({
-          question: turn.q,
+          question: follow ? previous!.q.slice(0, 500) + " — " + clean : turn.q,
           mode: chat ? "chat" : "pdf",
           history: chat
             ? turns
@@ -229,7 +278,7 @@ export default function Home() {
         .then(({ answer }) => {
           const finished = {
             ...turn,
-            answer: answer || turn.answer,
+            answer: answer || (chat ? quick : undefined),
             local: !answer,
             pending: false,
             fallback: !answer,
@@ -467,11 +516,10 @@ export default function Home() {
               {tab === "Workspace" && id < 0 ? (
                 <div className="hero">
                   <Logo />
-                  <h1>{general ? "General chat" : "Ask your documents"}</h1>
+                  <h1>Ask DataHub</h1>
                   <p>
-                    {general
-                      ? "Say hello, ask how DataHub works, or explore a new idea."
-                      : "Explore ideas, compare sources, and find answers across your PDFs."}
+                    Say hello, ask a question, or compare your PDFs. I’ll find
+                    relevant pages automatically.
                   </p>
                 </div>
               ) : (
@@ -557,11 +605,7 @@ export default function Home() {
                     <textarea
                       maxLength={800}
                       aria-label="Question"
-                      placeholder={
-                        general
-                          ? "Ask me anything…"
-                          : "Ask about your PDFs or say hi…"
-                      }
+                      placeholder="Ask anything or explore your PDFs…"
                       value={text}
                       onChange={(e) => T(e.target.value)}
                       onKeyDown={(e) => {
@@ -616,47 +660,33 @@ export default function Home() {
                   </div>
                   {services.ai && (
                     <div className="opt">
-                      <select
-                        aria-label="Chat mode"
-                        value={general ? "chat" : "pdf"}
-                        onChange={(e) => setGeneral(e.target.value === "chat")}
-                      >
-                        <option value="pdf">PDF search</option>
-                        <option value="chat">General chat</option>
-                      </select>
-                      {general ? (
-                        "Cloudflare receives your message and up to 3 previous AI chat exchanges. No PDFs."
-                      ) : (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={cloud}
-                            onChange={(e) => allow(e.target.checked)}
-                          />{" "}
-                          Use AI · Send my question and matching excerpts to
-                          Cloudflare
-                        </label>
-                      )}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={cloud}
+                          onChange={(e) => allow(e.target.checked)}
+                        />{" "}
+                        Use Cloudflare AI · Sends your question and matching PDF
+                        excerpts or up to 3 recent general exchanges.
+                      </label>
                     </div>
                   )}
-                  {!general && (
-                    <div className="actions">
-                      {actions.map((a, i) => {
-                        const Icon = [FileText, GitCompareArrows, Lightbulb][i];
-                        return (
-                          <button
-                            key={a}
-                            disabled={!active.length || busy}
-                            onClick={() => ask(a)}
-                          >
-                            <Icon />
-                            {a}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {!general && !active.length && (
+                  <div className="actions">
+                    {actions.map((a, i) => {
+                      const Icon = [FileText, GitCompareArrows, Lightbulb][i];
+                      return (
+                        <button
+                          key={a}
+                          disabled={!active.length || busy}
+                          onClick={() => ask(a)}
+                        >
+                          <Icon />
+                          {a}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!active.length && (
                     <p>Select a document to start searching.</p>
                   )}
                   {id < 0 && library}

@@ -522,22 +522,3 @@ article > section > p {
   padding: 0 3px;
   font-weight: 650;
 }
-.opt select {
-  background: transparent;
-  color: inherit;
-  border: 1px solid currentColor;
-  border-radius: 10px;
-  padding: 6px;
-  font: inherit;
-  cursor: pointer;
-}
-.opt select option {
-  background: white;
-  color: #16423c;
-}
-.opt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
