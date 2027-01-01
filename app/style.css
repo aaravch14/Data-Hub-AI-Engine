@@ -627,3 +627,120 @@ article > section > p {
   border-radius: 10px;
   padding: 10px;
 }
+.creator {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.creator small {
+  display: block;
+  margin-bottom: 2px;
+}
+.creator > span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  background: linear-gradient(135deg, #00695e, #103d3a);
+  color: #bfffe8;
+  border-radius: 11px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  font-size: 16px;
+}
+.profile {
+  margin-top: 0;
+  padding: 10px 0 0;
+  gap: 2px;
+}
+.profile .identity {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  padding: 6px;
+}
+.identity > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--accent);
+  flex: none;
+  font-size: 17px;
+  font-weight: 700;
+}
+.profile .lucide-settings {
+  width: 21px;
+  height: 21px;
+}
+.access {
+  background: var(--rail);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  width: min(390px, 92vw);
+  padding: 24px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 20px 80px #001a1833;
+}
+.access::backdrop {
+  background: #071e2066;
+  backdrop-filter: blur(4px);
+}
+.access .row {
+  justify-content: space-between;
+}
+.access h2 {
+  font-size: 19px;
+}
+.access p:not(:empty),
+.access label,
+.access small {
+  display: block;
+  margin-top: 14px;
+  line-height: 1.5;
+}
+.access input {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 12px;
+  color: inherit;
+  border-radius: 9px;
+  background: var(--panel);
+  margin-top: 5px;
+  font: inherit;
+}
+.access .new {
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 12px;
+}
+.switchAuth {
+  display: flex;
+  background: var(--hover);
+  padding: 4px;
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.switchAuth button {
+  flex: 1;
+  justify-content: center;
+}
+.switchAuth [aria-pressed="true"] {
+  background: var(--rail);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #0002;
+}

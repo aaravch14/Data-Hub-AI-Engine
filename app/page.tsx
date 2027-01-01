@@ -21,13 +21,12 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
-  UserRound,
-  Settings2,
+  Settings,
   House,
 } from "lucide-react";
 import { questions } from "./questions";
 import { catalogFile, catalogName } from "./catalog";
-import samples from "./samples.json";
+
 import { Doc, extract, openPDF, actions, search } from "./engine";
 import { Account, useServices } from "./account";
 function quickReply(input: string) {
@@ -239,7 +238,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     }
   }
   const [cloud, allow] = useState(false);
-  const [docs, D] = useState<Doc[]>(samples),
+  const [docs, D] = useState<Doc[]>([]),
     [off, O] = useState<string[]>([]),
     [text, T] = useState(""),
     [dark, B] = useState(false),
@@ -249,13 +248,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
     [busy, U] = useState(false);
   const [view, V] = useState<{ doc: Doc; start: number }>(),
     [tab, A] = useState("Workspace"),
-    [history, H] = useState<Turn[][]>(() =>
-      [
-        "How do neural networks learn?",
-        "AI applications in healthcare",
-        "Supervised vs unsupervised learning",
-      ].map((q) => [{ q, hits: search(q, samples) }]),
-    ),
+    [history, H] = useState<Turn[][]>([]),
     [id, I] = useState(-1),
     [saved, F] = useState<Turn[]>([]);
   const file = useRef<HTMLInputElement>(null),
@@ -501,7 +494,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
       setSemantic(false);
       setIndex(undefined);
       D([...existing, ...added]);
-      if (!existing.length) {
+      if (!existing.length && docs.length) {
         H([]);
         F([]);
         O([]);
@@ -674,7 +667,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             </div>
           </>
         ) : (
-          <p>Sign in through Settings to import records.</p>
+          <p>Sign in from your profile to import records.</p>
         )}
       </details>
       <div className="files">
@@ -700,11 +693,9 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
           </div>
         ))}
       </div>
-      <p className="note">
-        {docs.some((d) => d.url.startsWith("blob:"))
-          ? "Refresh to clear files and chats"
-          : "Sample documents · Upload your own files to replace them"}
-      </p>
+      {docs.length > 0 && (
+        <p className="note">Unsaved files and chats clear on refresh.</p>
+      )}
     </section>
   );
   return (
@@ -749,11 +740,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             </button>
           );
         })}
-        <h4>
-          {docs.some((d) => d.url.startsWith("blob:"))
-            ? "Recent chats"
-            : "Sample chats"}
-        </h4>
+        {history.length > 0 && <h4>Recent chats</h4>}
         <nav>
           {history.map((h, i) => (
             <button
@@ -766,14 +753,16 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
             </button>
           ))}
         </nav>
-        <div className="profile">
-          <UserRound />
+        <div className="creator">
+          <span aria-hidden="true">AC</span>
           <div>
-            {services.email ? "Signed in" : "Guest user"}
-            <small>Tab session</small>
+            <small>Created by</small>Aarav Chaudhary
           </div>
+        </div>
+        <div className="profile">
+          <Account {...services} />
           <button title="Session settings" onClick={() => go("Settings")}>
-            <Settings2 />
+            <Settings />
           </button>
         </div>
       </aside>
@@ -830,9 +819,16 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                 your question and matching text to Cloudflare. Tracing excludes
                 message content.
               </p>
-              <Account {...services} />
+              <p>
+                Cloudflare AI · {services.ai ? "Configured" : "Setup pending"}
+                <br />
+                LangSmith tracing · {services.trace ? "Configured" : "Off"}
+                <br />
+                Supabase sign-in ·{" "}
+                {services.client ? "Configured" : "Setup pending"}
+              </p>
               <button className="upload" onClick={() => location.reload()}>
-                Clear session and restore samples
+                Clear this workspace
               </button>
             </section>
           ) : tab === "Documents" ? (
@@ -1072,7 +1068,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                       </label>
                     </div>
                   )}
-                  {!turns.length && (
+                  {!!active.length && !turns.length && (
                     <div className="actions">
                       {actions.map((a, i) => {
                         const Icon = [FileText, GitCompareArrows, Lightbulb][i];
@@ -1089,7 +1085,7 @@ function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
                       })}
                     </div>
                   )}
-                  {!active.length && (
+                  {!!docs.length && !active.length && (
                     <p>Select a document to start searching.</p>
                   )}
                   {id < 0 && library}
