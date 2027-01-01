@@ -16,7 +16,7 @@ export function useServices() {
         tracing(available);
         if (auth) {
           const c = createClient(auth.url, auth.key, {
-            auth: { persistSession: false },
+            auth: { persistSession: true, storage: window.sessionStorage },
           });
           set(c);
           const { data } = c.auth.onAuthStateChange((_event, s) =>

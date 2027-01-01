@@ -48,7 +48,8 @@ function quickReply(input: string) {
     return "I help you find and compare information across PDFs. Attach up to three PDFs with the paperclip, and ask a question. Click a source to open the exact page. You can also ask everyday questions right here.";
   return "";
 }
-type Turn = {
+import { pack, unpack } from "./snapshot";
+export type Turn = {
   chat?: boolean;
   local?: boolean;
   answer?: string;
@@ -156,7 +157,9 @@ function Viewer({
 }
 export default function Home() {
   const services = useServices();
-
+  return <Workspace key={services.email} services={services} />;
+}
+function Workspace({ services }: { services: ReturnType<typeof useServices> }) {
   const [cloud, allow] = useState(false);
   const [docs, D] = useState<Doc[]>(samples),
     [off, O] = useState<string[]>([]),
@@ -183,7 +186,7 @@ export default function Home() {
     turns = tab === "Saved" ? saved : history[id] || [];
   function go(name = "Workspace", i = -1) {
     A(name);
-    I(i);
+    if (name !== "Settings") I(i);
     M(false);
     N("");
     T("");
@@ -332,6 +335,65 @@ export default function Home() {
     }
     N(errors.join(" "));
     U(false);
+  }
+  async function snapshot(operation: "save" | "load" | "delete") {
+    if (!services.client || !services.email || busy) return;
+    if (
+      !confirm(
+        {
+          save: "Save PDFs, chats and bookmarks to Supabase? This replaces your previous cloud copy.",
+          load: "Replace this tab’s work with your cloud copy?",
+          delete: "Delete your cloud copy? This tab stays open.",
+        }[operation],
+      )
+    )
+      return;
+    U(true);
+    N("Working…");
+    try {
+      const payload =
+        operation === "save" ? await pack(docs, history, saved, off, id) : null;
+      if (payload && new Blob([JSON.stringify(payload)]).size > 14500000) {
+        N("Cloud copy too large. Try smaller PDFs or fewer chats.");
+        return;
+      }
+      const { data, error } = await services.client.rpc("datahub_workspace", {
+        operation,
+        payload,
+      });
+      if (error) {
+        N(
+          error.code === "PGRST202"
+            ? "Cloud storage needs database setup. Your work is still in this tab."
+            : "Cloud request failed. Check your connection and sign-in.",
+        );
+        return;
+      }
+      if (operation === "load") {
+        if (!data) {
+          N("No saved workspace found. Copies expire after seven days.");
+          return;
+        }
+        const copy = await unpack(data);
+        docs.forEach((d) => URL.revokeObjectURL(d.url));
+        D(copy.docs);
+        H(copy.chats);
+        F(copy.saved);
+        O(copy.off);
+        go("Workspace", copy.id < 0 && copy.chats.length ? 0 : copy.id);
+      }
+      N(
+        {
+          save: "Workspace saved for seven days.",
+          load: "Workspace restored.",
+          delete: "Cloud copy deleted.",
+        }[operation],
+      );
+    } catch {
+      N("Could not finish. Your current workspace is unchanged.");
+    } finally {
+      U(false);
+    }
   }
   function remove(d: Doc) {
     const keep = (t: Turn) => !t.hits.some((h) => h.doc === d);
@@ -499,12 +561,41 @@ export default function Home() {
           {tab === "Settings" ? (
             <section>
               <h2>Session settings</h2>
-              <Account {...services} />
+              {services.email && (
+                <section className="account">
+                  <h3>Private workspace</h3>
+                  <p>
+                    One cloud copy for 7 days from your last save. Allow about
+                    10 MB total for PDFs and chats. Changes stay local until you
+                    save again.
+                  </p>
+                  <div className="cloudActions">
+                    {(["save", "load", "delete"] as const).map((op) => (
+                      <button
+                        key={op}
+                        disabled={busy}
+                        className="upload"
+                        onClick={() => snapshot(op)}
+                      >
+                        {
+                          {
+                            save: "Save workspace",
+                            load: "Restore workspace",
+                            delete: "Delete cloud copy",
+                          }[op]
+                        }
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <p>
-                Files and history stay in this tab until refresh, even when
-                signed in. Optional AI sends your question and matching text to
-                Cloudflare. Tracing excludes message content.
+                Unsaved work clears on refresh. Sign in before uploading to save
+                a copy. Signing in or out resets this tab. Optional AI sends
+                your question and matching text to Cloudflare. Tracing excludes
+                message content.
               </p>
+              <Account {...services} />
               <button className="upload" onClick={() => location.reload()}>
                 Clear session and restore samples
               </button>

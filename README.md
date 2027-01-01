@@ -17,3 +17,7 @@ LANGSMITH_API_KEY enables redacted traces in DataHub AI Engine. Set LANGSMITH_EN
 SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY enable email and password sign-in in Settings. Only sb_publishable_ keys are supported. Use the project URL and set the Auth site URL to the production origin. Keep files, answers and bookmarks in memory. Database persistence and semantic search are pending.
 
 Set values in Vercel Production, then redeploy. Never commit credentials. Run node test-services.cjs on Node 24 for offline service checks.
+
+### Optional signed-in workspace
+
+Run supabase/setup.sql once in the project's Supabase SQL Editor as database owner. This creates a private table, an authenticated function and a pg_cron cleanup job. No service-role key is needed in Vercel. Sign in before uploading. Settings saves one replacement snapshot per account (up to three PDFs, roughly 10 MB combined with history). Restore it manually after refresh. Delete cloud copy removes the snapshot independently of the local tab. Access ends seven days after each save, with cleanup every 15 minutes. Provider backups may have separate retention. Monitor database usage on the free plan.

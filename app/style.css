@@ -522,3 +522,12 @@ article > section > p {
   padding: 0 3px;
   font-weight: 650;
 }
+.cloudActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cloudActions .upload {
+  width: auto;
+  padding: 10px 14px;
+}
